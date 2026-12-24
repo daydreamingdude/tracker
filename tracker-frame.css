@@ -59,7 +59,7 @@
 
 /* ---------- Shell ---------- */
 html { background: var(--frame-c); }
-body { font-size: 14px; line-height: 1.45; background: radial-gradient(120% 90% at 0% 0%, var(--frame-a), transparent 62%), radial-gradient(90% 85% at 100% 100%, var(--frame-b), transparent 62%), var(--frame-c); }
+body { font-size: 14px; line-height: 1.45; background: var(--frame-c); } /* 2026-11-21 redesign: gradient glow removed */
 button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible, [data-act]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .app { padding: 10px 10px 10px 0; }
 .app.boot { padding: 20px; }
@@ -199,7 +199,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 .wk-head.today .mnum { background: var(--accent); color: var(--accent-fg); }
 .wk-month .mchip { display: flex; gap: 6px; }
 .mchip span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.k-due .mchip { box-shadow: inset 2px 0 0 var(--danger); }
+.k-due .mchip { background: color-mix(in srgb, var(--danger) 14%, var(--panel2)); } /* 2026-11-21: tint, not a side stripe */
 .mchip.sel { box-shadow: inset 0 0 0 1.5px var(--accent); }
 .wk-week { min-height: 320px; row-gap: 6px; padding-bottom: 8px; }
 .wk-week .colh { padding: 0 0 6px; }
