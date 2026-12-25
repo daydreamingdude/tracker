@@ -1,10 +1,5 @@
-/* Task Tracker v0.06 look: "Frame" (same shell and tokens as Trackers/Finances/concept-v2-mock.html).
-   A muted gradient behind, the sidebar living on it, one inset window holding the list and the inspector.
-   Loaded after tracker-base.css: sets its tokens, then restyles the shell and the new parts (rows, inspector, board, strip).
-   Fonts are stored next to this file so the desktop app loads nothing from the internet. */
 @font-face { font-family: "Manrope"; src: url("lib-manrope.woff2") format("woff2"); font-weight: 500 800; font-display: swap; }
 @font-face { font-family: "Source Sans 3"; src: url("lib-sourcesans3.woff2") format("woff2"); font-weight: 400 600; font-display: swap; }
-
 :root {
   color-scheme: light;
   --frame-a: oklch(.56 .07 252); --frame-b: oklch(.68 .055 300); --frame-c: oklch(.40 .06 232);
@@ -56,10 +51,8 @@
   --shadow-win: 0 30px 80px -30px rgba(0,0,0,.8), 0 0 0 1px rgba(255,255,255,.06) inset;
   --tag-l-bg: 24%; --tag-l-fg: 78%; --tag-dot-l: 64%;
 }
-
-/* ---------- Shell ---------- */
 html { background: var(--frame-c); }
-body { font-size: 14px; line-height: 1.45; background: var(--frame-c); } /* 2026-11-21 redesign: gradient glow removed */
+body { font-size: 14px; line-height: 1.45; background: var(--frame-c); } 
 button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible, [data-act]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .app { padding: 10px 10px 10px 0; }
 .app.boot { padding: 20px; }
@@ -74,8 +67,6 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 .app:not(.md-open) .md-inner { box-shadow: none; }
 .md-head { border-bottom-color: var(--line2); }
 .md-title { font-family: var(--font-display); font-weight: 700; letter-spacing: -.01em; }
-
-/* ---------- Sidebar on the gradient ---------- */
 .side { background: transparent; border-right: 0; color: var(--on-frame); padding: 16px 10px 12px 14px; }
 .brand { padding: 2px 6px 14px; }
 .logo { width: 30px; height: 30px; border-radius: 9px; background: var(--frame-fill); border: 1px solid var(--frame-line); box-shadow: inset 0 1px 0 rgba(255,255,255,.25); color: var(--on-frame); }
@@ -109,8 +100,6 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 .theme-btn { display: inline-flex; align-items: center; gap: 5px; padding: 3px 8px; border-radius: 7px; border: 1px solid var(--frame-line); background: transparent; color: var(--on-frame-2); font-size: 12px; }
 .theme-btn:hover { background: var(--frame-fill); color: var(--on-frame); }
 .tags-plain .side .tdot { background: rgba(255,255,255,.5); }
-
-/* ---------- Page head ---------- */
 .topbar { padding: 22px 0 14px; margin: 0; border: 0; }
 .page-title { font: 700 24px/1.1 var(--font-display); letter-spacing: -.02em; }
 .page-sub { font-size: 13.5px; }
@@ -125,8 +114,6 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 .banner { border: 0; box-shadow: var(--shadow); }
 .banner.soft { box-shadow: none; }
 .active-filters { margin: 0 0 12px; }
-
-/* ---------- Groups as cards ---------- */
 .group { background: var(--panel); border-radius: var(--radius); box-shadow: var(--shadow); padding: 4px 8px 6px; margin: 0 0 14px; }
 .gh { display: flex; align-items: baseline; gap: 10px; width: 100%; padding: 9px 6px 7px; border: 0; background: none; text-align: left; color: inherit; font: inherit; }
 .gh h2 { margin: 0; font: 600 13px/1.2 var(--font-display); letter-spacing: .01em; color: var(--text2); }
@@ -138,8 +125,6 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 .group.shut { padding-bottom: 4px; }
 .group.shut .gh .ic { transform: rotate(-90deg); }
 .gh:hover h2 { color: var(--text); }
-
-/* ---------- Rows: check, title, one "when" ---------- */
 .rows { display: flex; flex-direction: column; }
 .row { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 8px; border-radius: var(--radius-sm); cursor: pointer; }
 .row:hover { background: var(--panel2); }
@@ -158,8 +143,6 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 .when.due { color: var(--danger); } .when.late { color: var(--warn); } .when.faint { color: var(--faint); }
 .src { font-size: 11.5px; color: var(--muted); padding: 0 7px; border-radius: 999px; border: 1px dashed var(--line); }
 .row.dragging, .bcard.dragging { opacity: .4; }
-
-/* ---------- Today: week strip and summary line ---------- */
 .strip-h { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin: 0 2px 8px; font-size: 12.5px; color: var(--muted); }
 .strip-h b { font: 600 13px var(--font-display); color: var(--text2); }
 .strip-h .lg { display: inline-flex; align-items: center; gap: 5px; }
@@ -168,8 +151,6 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 .strip-h .lk { font-size: 12.5px; margin-left: 4px; }
 .strip { margin: 2px 0 14px; background: var(--panel); border-radius: var(--radius-sm); box-shadow: var(--shadow); overflow: hidden; }
 .sdn .sn { margin-left: auto; font: 600 11px var(--font-display); color: var(--faint); letter-spacing: 0; }
-
-/* ---------- Calendar weeks (Today strip, Calendar week and month): one card, bars stretch across days ---------- */
 .wk { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); row-gap: 3px; }
 .wk + .wk { border-top: 1px solid var(--line2); }
 .wk-cell { grid-row: 1 / -1; min-width: 0; transition: background .15s, box-shadow .15s; }
@@ -199,7 +180,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 .wk-head.today .mnum { background: var(--accent); color: var(--accent-fg); }
 .wk-month .mchip { display: flex; gap: 6px; }
 .mchip span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.k-due .mchip { background: color-mix(in srgb, var(--danger) 14%, var(--panel2)); } /* 2026-11-21: tint, not a side stripe */
+.k-due .mchip { background: color-mix(in srgb, var(--danger) 14%, var(--panel2)); } 
 .mchip.sel { box-shadow: inset 0 0 0 1.5px var(--accent); }
 .wk-week { min-height: 320px; row-gap: 6px; padding-bottom: 8px; }
 .wk-week .colh { padding: 0 0 6px; }
@@ -220,8 +201,6 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 .tline b { font: 700 15px/1 var(--font-display); color: var(--text); margin-right: 5px; font-variant-numeric: tabular-nums; }
 .tline .z b { color: var(--faint); } .tline .att b { color: var(--danger); }
 .replies { padding: 2px 6px 8px; }
-
-/* ---------- Tasks board ---------- */
 .board { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(220px, 1fr); gap: 12px; align-items: start; overflow-x: auto; padding-bottom: 6px; }
 .bcol { background: var(--panel2); border-radius: var(--radius); padding: 10px; display: flex; flex-direction: column; gap: 8px; min-height: 120px; transition: background .15s, box-shadow .15s; }
 .bcol h3 { margin: 0 0 2px; font: 600 11.5px var(--font-display); letter-spacing: .08em; text-transform: uppercase; color: var(--text2); display: flex; gap: 8px; align-items: center; }
@@ -233,8 +212,6 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 .bt .hi { transform: translateY(-2px); }
 .bm { display: flex; gap: 8px; align-items: center; min-height: 4px; }
 .bm .when { margin-left: auto; font-size: 12px; }
-
-/* ---------- Ideas ---------- */
 .ideas { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 12px; }
 .idea { background: var(--panel); border-radius: var(--radius); padding: 14px 16px; box-shadow: var(--shadow); display: flex; flex-direction: column; gap: 8px; cursor: pointer; }
 .idea:hover { box-shadow: var(--shadow-hi); }
@@ -244,8 +221,6 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 .idea-m { display: flex; gap: 10px; flex-wrap: wrap; margin-top: auto; }
 .tg { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--text2); }
 .tg::before { content: ""; width: 7px; height: 7px; border-radius: 2px; background: hsl(var(--h) 40% var(--tag-dot-l)); }
-
-/* ---------- Calendar ---------- */
 .tray { border: 0; top: 70px; }
 .tray-h { font-family: var(--font-display); }
 .col { background: var(--panel); border: 0; box-shadow: var(--shadow); }
@@ -267,8 +242,6 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 .calbar .cal-label { font-family: var(--font-display); font-weight: 700; }
 .drop-empty { border-color: var(--line); }
 .drop-over { box-shadow: 0 0 0 2px var(--accent) !important; background: var(--accent-soft) !important; border-color: transparent !important; }
-
-/* ---------- Notes, inbox, files, archive ---------- */
 .composer, .card, .fxlist, .tstat { border: 0; }
 .composer textarea { border: 1px solid var(--line2); }
 .card-t { font-family: var(--font-display); font-weight: 700; letter-spacing: -.01em; }
@@ -283,8 +256,6 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 .lk:hover { text-decoration: underline; }
 .pill { font-size: 11.5px; padding: 0 8px; }
 .pill.new { background: var(--accent-soft); color: var(--accent); }
-
-/* Avatars and notes (inspector activity, Today replies, inbox) */
 .av { width: 24px; height: 24px; border-radius: 7px; display: grid; place-items: center; font: 700 11px var(--font-display); background: var(--panel3); color: var(--text2); flex: none; }
 .av.c { background: var(--accent-soft); color: var(--accent); }
 .av.none { background: transparent; box-shadow: inset 0 0 0 1.5px var(--line); }
@@ -298,8 +269,6 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 .note p.q + p { margin-top: 6px; color: var(--text); }
 .nx { margin-left: auto; opacity: 0; }
 .note:hover .nx, .nx:focus { opacity: 1; }
-
-/* ---------- Inspector ---------- */
 .pane { border-left: 1px solid var(--line2); background: var(--panel); overflow: hidden; min-width: 0; }
 .win:not(.insp) .pane { border-left-color: transparent; }
 .sheet { width: var(--insp-w); height: 100%; overflow-y: auto; padding: 16px 20px 44px; display: flex; flex-direction: column; gap: 16px; }
@@ -349,12 +318,9 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 .tog.on .sw::after { transform: translateX(12px); }
 .istamp { color: var(--faint); font-size: 11.5px; }
 .ifoot { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-
-/* ---------- Quick jump ---------- */
 .pal-back { background: rgba(10,13,20,.4); }
 .pal { border: 0; }
 .pal-r.sel, .pal-r:hover { background: var(--panel2); }
-
 @media (max-width: 1180px) { :root { --insp-w: 340px; } }
 @media (max-width: 800px) {
   .app { padding: 0; }
@@ -368,8 +334,6 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   .md-inner { margin-left: 0; width: 100%; border-radius: 0; }
 }
 @media (prefers-reduced-motion: reduce) { .win, .iprog i, .wk-cell, .tog .sw::after { transition: none !important; } }
-
-/* Undo message after ticking a task done */
 #toast.act { pointer-events: auto; display: flex; align-items: center; gap: 10px; padding: 7px 8px 7px 16px; }
 #toast .undo { border: 0; border-radius: 999px; padding: 3px 11px; font: 600 13px var(--font); color: inherit; background: color-mix(in srgb, currentColor 18%, transparent); cursor: pointer; }
 #toast .undo:hover { background: color-mix(in srgb, currentColor 28%, transparent); }

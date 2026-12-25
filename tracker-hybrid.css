@@ -1,39 +1,20 @@
-/* Task Tracker redesign, 2026-11-21 ("hybrid"): loaded LAST, after tracker-base.css, tracker-frame.css and tracker-work.css.
-   Look: Inter; a flat deep-violet frame with the sidebar on it; one paper window. Today = a cream banner across the top,
-   the plan as plain rows on the left and the open task on the right. Reference mock: .impeccable/mocks/decision/hybrid.html.
-   All colours are tokens in the three :root blocks below, so the palette can be changed in one place.
-   Rule kept on purpose: no one-sided coloured bars on rounded boxes (tints and full borders instead). */
-
 @font-face { font-family: "Inter"; font-weight: 400 700; font-display: swap; src: url("inter-latin.woff2") format("woff2");
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
 @font-face { font-family: "Inter"; font-weight: 400 700; font-display: swap; src: url("inter-latin-ext.woff2") format("woff2");
   unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF; }
-
-/* ---------- Tokens (light) ---------- */
-/* 2026-11-22 "Forest" palette (Barrett's pick, mock R11-1: .impeccable/mocks/decision/round11-1-ink.html): a deep green
-   L-shaped frame (sidebar + the Today banner), a warm cream page with white cards, lime only in the banner (logo square,
-   date, today's week tile), tangerine for + New. Section headings are coloured text on a thin line of the same hue
-   (red = overdue, green = today, blue = next day). Links and counts lines are blue. Red only for late / high / Delete.
-   The --h-* names are kept from older palettes so no rule had to change: slate = deep green, cream = text on the frame,
-   mus = the lime "now" mark, blue = link blue, sage = gray-green marks, bone = neutral chip fill, blush = text selection. */
 :root {
   color-scheme: light;
-  /* palette */
   --h-slate: #1F5A40; --h-slate-2: #184732; --h-cream: #FFFFFF; --h-paper: #FFFFFF; --h-bone: #F1EDE5;
   --h-blush: #CFE6D8; --h-red: #D8412F; --h-blue: #2F62C8; --h-mus: #C9EE7A; --h-sage: #8C948F; --h-amber: #8F5C00;
   --h-sel: #EEF5F0; --h-sel-line: #C6E0D1; --h-card: #ffffff;
-  /* colour roles: red = late / high only; green = actions, the open row, today; blue = links and unread; amber = in progress / due soon;
-     steel blue = Waiting; orange and teal = Slack and Gmail source dots; avatars one neutral tone */
-  --h-star-row: #FFF9E8; /* 2026-12-16: faint tint for saved / starred message rows */
+  --h-star-row: #FFF9E8; 
   --h-pick: var(--h-bone); --h-violet: #3F6A8C; --c-slack: #EA6A3A; --c-gmail: #1FA07C; --unread: var(--h-blue);
   --av-bg: var(--h-bone); --av-fg: var(--text2);
-  --claude: #D97757; --chat-w: 440px; /* 2026-12-02: Claude chat mark and pane width */
+  --claude: #D97757; --chat-w: 440px; 
   --focus: #1C7F55; --on-red: #ffffff; --soon-bg: #FFF0CB; --soon-fg: #8F5C00;
-  /* the frame, lime and tangerine (2026-11-22) */
   --lime: #C9EE7A; --on-lime: #1F5A40; --cta: #F47A24; --cta-fg: #ffffff;
   --frame-tile: rgba(255,255,255,.10); --frame-ctl: rgba(255,255,255,.12); --frame-ctl-line: rgba(255,255,255,.40);
   --bar-bg: #EAF1EC; --today-col: #EEF5F0; --r-card: 16px;
-  /* roles used by the older stylesheets */
   --frame-c: #1F5A40;
   --win: #FBF6EE; --bg: var(--win); --topbar-bg: var(--win);
   --panel: var(--h-card); --panel2: #F6F1E8; --panel3: var(--h-bone); --line: #EFE6D8; --line2: #F3ECE1;
@@ -50,16 +31,14 @@
   --side-w: 220px; --insp-w: min(640px, 48vw);
   --banner-bg: transparent; --chip-bg: #EEF5F0; --chip-fg: #1A6B48;
   --row-hover: #FBF8F3;
-  /* Today section headings: coloured text over a thin line of the same hue (Overdue red, Today green, Next Day blue) */
-  --sec-over-bg: #FCE3DD; --sec-over-line: #F6DCD6; --sec-over-fg: #CC3A28; --over-band: #B8341C; --over-band-fg: #FFFFFF; --over-band-hover: #A22D17; /* 2026-12-15: Overdue header band */
+  --sec-over-bg: #FCE3DD; --sec-over-line: #F6DCD6; --sec-over-fg: #CC3A28; --over-band: #B8341C; --over-band-fg: #FFFFFF; --over-band-hover: #A22D17; 
   --sec-today-bg: #EEF5F0; --sec-today-line: #D7EEE2; --sec-today-fg: #1C7F55;
-  --sec-head-bg: #B1C7BC; --sec-head-fg: #173F2E; --sec-head-sub: #2E5442; --sec-head-hover: #A5BEB2; /* 2026-12-10: Today / Next Day header band */
+  --sec-head-bg: #B1C7BC; --sec-head-fg: #173F2E; --sec-head-sub: #2E5442; --sec-head-hover: #A5BEB2; 
   --sec-next-bg: #E8EEFB; --sec-next-line: #DCE5F6; --sec-next-fg: #2F62C8;
   --frame-grad: var(--frame-c);
   --band: #FBF8F3; --band-line: var(--line); --tick-over: var(--sec-over-fg); --tick-today: var(--accent); --tick-next: var(--sec-next-fg); --tick-group: var(--accent);
   --chip-line: #CFE6D8; --due-bg: #F1EDE5; --due-fg: #3B453F; --due-line: #E6DDCE;
   --soon-line: #F2DC9C; --hot-bg: #FCE3DD; --hot-fg: #B8341C; --hot-line: #F5C8BE;
-  /* 2026-12-09 (0.11-dev): To Sort (meeting action items). Violet is used nowhere else, so the section can't be missed. */
   --tosort: #6B2FC0; --tosort-bg: #F3ECFD; --tosort-line: #8A55D6; --tosort-old-bg: #E3D1FA; --tosort-fg: #4E1F94; --on-tosort: #ffffff;
 }
 @media (prefers-color-scheme: dark) {
@@ -108,8 +87,6 @@
   --soon-line: #5E4A1F; --hot-bg: #3C2420; --hot-fg: #F59A8A; --hot-line: #5E3530;
   --tosort: #B58CF2; --tosort-bg: #2A2040; --tosort-line: #8E68D0; --tosort-old-bg: #3B2A5C; --tosort-fg: #D9C4FA; --on-tosort: #1A1030;
 }
-
-/* ---------- Shell ---------- */
 html, body { background: var(--frame-c); }
 body { font-family: var(--font); font-size: 14px; line-height: 1.45; font-feature-settings: "cv11", "ss01"; }
 .app { padding: 8px 8px 8px 0; }
@@ -119,8 +96,6 @@ body { font-family: var(--font); font-size: 14px; line-height: 1.45; font-featur
 button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible, [data-act]:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 * { scrollbar-color: color-mix(in srgb, var(--muted) 45%, transparent) transparent; scrollbar-width: thin; }
 .nav-n, .count, .tdw-dot, .tdi-n b, .td-pt, .tr-c, .tr-due, .chip, .ih .count { font-variant-numeric: tabular-nums; }
-
-/* ---------- Sidebar: arrow beside the current page, the three daily pages enlarged ---------- */
 .side { padding: 20px 14px 12px 18px; color: var(--on-frame); }
 .brand { padding: 0 0 16px; gap: 0; }
 .brand .logo { display: none; }
@@ -144,8 +119,6 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 .side-tag { border-radius: 4px; padding-left: 0; }
 .side-tag:hover, .side-tag.on { background: none; color: var(--on-frame); }
 .side-tag.on { font-weight: 600; }
-
-/* ---------- Buttons ---------- */
 .btn { font: 600 13px/1.2 var(--font); border-radius: 6px; }
 .btn.outline { background: transparent; border: 1.5px solid var(--accent); color: var(--accent); padding: 6px 12px; }
 .btn.outline:hover { background: var(--accent-soft); }
@@ -154,8 +127,6 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 .btn.small.outline, .btn.small.primary { padding: 4px 10px; font-size: 12.5px; }
 .seg { background: var(--panel2); border-color: var(--line); }
 .seg button.on { background: var(--panel); color: var(--text); box-shadow: 0 0 0 1px var(--line); }
-
-/* ---------- Today: banner across the window, plan on the left, task on the right ---------- */
 .win.win-today { grid-template-columns: minmax(400px, 470px) minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
 .win.win-today > .td-banner { grid-column: 1 / -1; }
 .win.win-today > .main { grid-row: 2; padding: 0 0 20px; display: flex; flex-direction: column; border-right: 1px solid var(--line); }
@@ -163,7 +134,6 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 .win.win-today .sheet { width: 100%; }
 .win-today .main > .content { max-width: none; margin: 0; flex: 1; display: flex; flex-direction: column; }
 .win-today .main > .banner { margin: 12px 20px 0; }
-
 .td-banner { display: flex; align-items: center; flex-wrap: wrap; gap: 14px 26px; padding: 16px 24px; background: var(--banner-bg); border-bottom: 1px solid var(--line); }
 .tb-title { min-width: 0; }
 .td-date { font: 600 12px/1.2 var(--font); letter-spacing: .06em; text-transform: uppercase; color: var(--accent); }
@@ -181,8 +151,6 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 .tdw-d.future .tdw-dot { border-style: dashed; border-color: var(--h-sage); opacity: .7; }
 .tdw-l { font: 600 10.5px/1 var(--font); color: var(--muted); }
 .td-banner .tb-actions { margin-left: auto; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-
-/* plan column */
 .td-plan { display: flex; flex-direction: column; padding: 6px 0 0; }
 .td-sec { margin: 0; padding: 0; background: none; box-shadow: none; gap: 0; align-items: stretch; }
 .td-sec + .td-sec { margin-top: 4px; }
@@ -198,8 +166,6 @@ button.td-sh:hover { color: var(--text); }
 .td-sec-none { padding: 4px 22px 8px 51px; font-size: 13px; }
 .td-empty { display: flex; gap: 12px; align-items: flex-start; padding: 14px 22px; color: var(--muted); font-size: 13px; }
 .td-empty p { margin: 0; }
-
-/* task rows (Today), also used by drag-reorder */
 .trow { width: 100%; box-sizing: border-box; display: flex; align-items: flex-start; gap: 8px; padding: 8px 18px 8px 6px; position: relative; border-radius: 0; background: none; box-shadow: none; border: 0; margin: 0; }
 .trow:hover { background: var(--row-hover); }
 .trow.sel { background: var(--h-sel); box-shadow: inset 0 0 0 1px var(--h-sel-line); }
@@ -213,7 +179,6 @@ button.td-sh:hover { color: var(--text); }
 .tr-c { display: flex; flex-wrap: wrap; gap: 3px 10px; font-size: 11.5px; color: var(--h-blue); margin-top: 2px; }
 .tr-next { font-size: 12.5px; color: var(--muted); margin-top: 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .trow.done .tr-t { color: var(--muted); text-decoration: line-through; }
-/* 2026-11-29 (Barrett): due chip and hover buttons side by side, so the hidden + Today / x buttons no longer add a second line (Next Day / Overdue rows were taller than Today's). */
 .tr-r { display: flex; flex-direction: row; align-items: center; gap: 6px; flex: 0 1 auto; max-width: 45%; }
 .tr-due { display: flex; align-items: baseline; gap: 6px; font-size: 12px; font-weight: 600; white-space: nowrap; color: var(--h-amber); }
 .tr-due .when { color: var(--muted); font-weight: 500; }
@@ -224,8 +189,6 @@ button.td-sh:hover { color: var(--text); }
 .trow.dragging { opacity: .45; }
 .trow.drop-before { box-shadow: inset 0 2px 0 var(--accent); }
 .trow.drop-after { box-shadow: inset 0 -2px 0 var(--accent); }
-
-/* new messages box, pinned to the bottom of the plan column */
 .td-inbox { position: sticky; bottom: 0; margin: auto 20px 0; display: flex; align-items: center; gap: 22px; padding: 12px 16px; background: var(--panel); border: 1.5px solid var(--line); border-radius: 8px; }
 .win-today .td-plan + .td-inbox, .win-today .td-inbox { margin-top: auto; }
 .tdi-n { display: flex; flex-direction: column; align-items: flex-start; padding: 0; border: 0; background: none; font: 400 12.5px/1.3 var(--font); color: var(--muted); cursor: pointer; text-align: left; }
@@ -233,8 +196,6 @@ button.td-sh:hover { color: var(--text); }
 .tdi-n:hover b { color: var(--accent); }
 .tdi-go { margin-left: auto; display: inline-flex; align-items: center; gap: 2px; border: 0; background: none; font: 600 13px var(--font); color: var(--accent); cursor: pointer; padding: 4px 0; }
 .tdi-go:hover { text-decoration: underline; text-underline-offset: 3px; }
-
-/* ---------- Task panel ---------- */
 .pane { background: var(--panel); border-left: 1px solid var(--line); }
 .sheet { padding: 20px 28px 44px; gap: 18px; container-type: inline-size; }
 .sheet-empty { display: grid; place-items: center; height: 100%; color: var(--muted); }
@@ -290,8 +251,6 @@ button.chip:hover { filter: brightness(1.12); }
 .ih-tog:hover { color: var(--text); }
 .iest { margin-top: 4px; }
 .istamp { font-size: 11.5px; color: var(--faint); }
-
-/* ---------- Other pages: same type and colour ---------- */
 .topbar { padding: 22px 0 14px; }
 .page-title { font: 700 24px/1.1 var(--font); letter-spacing: -.02em; }
 .group { border-radius: var(--radius); box-shadow: 0 0 0 1px var(--line); background: var(--panel); }
@@ -299,24 +258,16 @@ button.chip:hover { filter: brightness(1.12); }
 .search { box-shadow: 0 0 0 1px var(--line); background: var(--panel); }
 .search:focus-within { box-shadow: 0 0 0 2px var(--accent); }
 .row.sel, .r.sel { background: var(--h-sel); }
-
-/* ---------- Fixes after the first screenshots ---------- */
 .trow, .td-sec, .td-sh, .td-plan { flex-shrink: 0; }
 .td-week { border: 0; padding: 0; }
 .td-prog { flex: 0 1 200px; min-width: 150px; }
 .td-banner { row-gap: 10px; }
 .win-today .td-strip { margin: 14px 20px 0; }
 .win-today .main > .content > .group, .win-today .main > .content > section.group { margin: 12px 20px 0; }
-.side { --focus: var(--h-mus); } /* 2026-11-22: frame colours now live in the token blocks; lime focus ring on the green frame */
-
-/* The old global .hi rule (the 6px high-priority dot) also matched high-priority rows. */
+.side { --focus: var(--h-mus); } 
 .trow.hi { display: flex; width: 100%; height: auto; border-radius: 0; background: none; transform: none; }
 .trow.hi:hover { background: var(--row-hover); }
 .trow.hi.sel { background: var(--h-sel); }
-
-/* ---------- Messages page (2026-11-21 redesign) ----------
-   List on paper, open message on a white sheet (same as Today's plan and task panel). Rows read sender / subject /
-   snippet; select boxes show on hover or once something is selected; no coloured side bars. */
 .msgs { border: 1px solid var(--line); border-radius: var(--radius); background: var(--h-card); }
 .ms-head { padding: 10px 18px; gap: 10px; border-bottom: 1px solid var(--line); background: var(--h-paper); }
 .ms-src { font-family: var(--font); font-size: 17px; font-weight: 700; letter-spacing: -.01em; }
@@ -347,8 +298,6 @@ button.chip:hover { filter: brightness(1.12); }
 .ms-k.bot { background: transparent; border: 1px solid var(--line); color: var(--muted); }
 .ms-k.done, .ms-row.linked .ms-k.done { background: var(--accent-soft); color: var(--accent); }
 .ms-t { font-size: 12px; color: var(--muted); margin-top: 2px; }
-
-/* Open message */
 .mv-head { display: block; padding: 18px 24px 14px; border-bottom: 1px solid var(--line); }
 .mv-top { display: flex; align-items: center; gap: 8px; }
 .mv-top .sp { flex: 1; }
@@ -367,8 +316,6 @@ button.chip:hover { filter: brightness(1.12); }
 .th-ask { border-top: 1px solid var(--line2); }
 .mv-foot { padding: 12px 24px; border-top: 1px solid var(--line); background: var(--h-paper); }
 .mv-on { border-radius: 10px; }
-
-/* Nothing open: summary panes */
 .mp-title h3 { font-family: var(--font); font-weight: 700; font-size: 16px; }
 .mp-body { padding: 12px 24px 24px; }
 .mp-body h4 { font: 700 11px/1 var(--font); letter-spacing: .08em; color: var(--h-blue); }
@@ -380,8 +327,6 @@ button.chip:hover { filter: brightness(1.12); }
 .th-h { justify-content: flex-start; text-align: left; }
 .th-h > .ms-av, .th-h > b { margin: 0; flex: none; }
 .th-h > span:last-child { margin-left: auto; }
-
-/* Tasks / Calendar / Ideas list rows: same shape as Today's rows (title, then the project on its own muted line, due on the right). */
 .row { align-items: start; padding: 8px 12px 8px 10px; border-radius: 6px; }
 .row.sel { background: var(--h-sel); box-shadow: inset 0 0 0 1px var(--h-sel-line); }
 .row:hover:not(.sel) { background: var(--row-hover); }
@@ -391,80 +336,48 @@ button.chip:hover { filter: brightness(1.12); }
 .rt .hi { align-self: center; }
 .rt .pcode, .rt .src { order: 5; flex: 0 0 100%; max-width: 100%; min-width: 0; padding: 0; border: 0; border-radius: 0; background: none; color: var(--muted); font-size: 12.5px; font-weight: 400; line-height: 1.35; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .row > .when { margin-top: 2px; font-size: 12px; font-weight: 600; }
-
-/* Calendar cards: long words wrap inside narrow week columns; selected card matches the selected list row */
 .mini .mt { display: block; overflow-wrap: break-word; hyphens: auto; }
 .mini .mt .hi { margin: 0 5px 1px 0; vertical-align: middle; }
 .mini.sel { background: var(--h-sel); box-shadow: inset 0 0 0 1px var(--h-sel-line); }
 .wk-week .mini { padding: 7px 6px; gap: 5px; }
 .wk-week .mini .mt { font-size: 12px; line-height: 1.3; }
-
-/* Month view: due-date chips get a red tint instead of the old 2px left stripe */
 .k-due .mchip { box-shadow: none; background: color-mix(in srgb, var(--danger) 14%, var(--panel2)); }
-
-/* ---------- Colour roles (2026-11-21 colorize) ----------
-   Red is kept for late and high priority. Unread is slate blue, the open row sage, ticked rows bone.
-   Avatars are one neutral tone (the name, not a colour, tells people apart). */
 ::placeholder { color: var(--muted); opacity: 1; }
 .ms-av { background: var(--av-bg); color: var(--av-fg); font-family: var(--font); }
 .ms-av.bot { background: transparent; box-shadow: inset 0 0 0 1px var(--line); color: var(--muted); }
 .ms-row.on .ms-k.done, .ms-row.linked.on .ms-k.done { background: var(--h-card); }
-
-/* ---------- Messages with a task open (2026-11-21 layout) ----------
-   The task panel takes the summary pane's place; the list never drops below about 480px. */
 .ms-body.solo { grid-template-columns: minmax(480px, 1fr); }
 .win-messages.insp .ms-body.open:not(.solo) { grid-template-columns: minmax(480px, 1fr) minmax(360px, 1fr); }
-/* Open message: the three ways to turn it into work sit under the sender; the rest is in ⋯ */
 .mv-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 14px; }
 .mv-acts > .pop { left: 0; right: auto; }
 .mv-foot:empty { display: none; }
-/* Message cards on a task: two lines of the message, click opens it here */
 .imsg-x { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin-top: 3px; font-size: 12.5px; line-height: 1.4; color: var(--text2); }
 .imsg > .icon-btn { flex: none; }
-
-/* ---------- One row anatomy (2026-11-21 layout) ----------
-   Tasks list and project rows reuse Today's counts line and Next: line; Board cards get the code chip and counts. */
 .rt .tr-c, .rt .tr-next { order: 6; flex: 0 0 100%; min-width: 0; font-weight: 400; }
 .rt .tr-next { margin-top: 1px; }
 .bcard .tr-c { margin-top: 0; }
 .bm .bc-code { flex: none; max-width: none; min-width: 0; }
-.row.sel .pcode, .row.sel .rt .pcode { background: none; }   /* work.css gave selected rows a white code bar */
+.row.sel .pcode, .row.sel .rt .pcode { background: none; }   
 .row.sel .bm .pcode, .bcard.sel .pcode { background: var(--panel2); }
-
-/* ---------- Completed (2026-11-21 layout) ---------- */
 .dn-page { max-width: 860px; }
 .dn-day, .dn-day.today { border-left-width: 1px; border-left-color: var(--line); }
 .dn-day.today { border-color: color-mix(in srgb, var(--h-mus) 55%, var(--line)); background: color-mix(in srgb, var(--h-mus) 6%, transparent); }
 .dn-time { font-size: 12px; font-weight: 600; color: var(--text2); font-variant-numeric: tabular-nums; }
-
-/* ---------- Big screens (2026-11-21 adapt) ----------
-   Above ~1800px Today's plan takes the spare width and the task panel stops at 900px. */
 @media (min-width: 1800px) {
   :root { --insp-w: min(900px, 42vw); }
   .win.win-today { grid-template-columns: minmax(420px, 1fr) minmax(0, 900px); }
 }
-
-/* ---------- Polish (2026-11-21) ---------- */
 .mt, .mini .mt { hyphens: manual; }
-
-/* 2026-11-21 polish: the pinned messages box hides rows scrolling in the strip below it */
 .td-inbox::after { content: ""; position: absolute; left: -21.5px; right: -21.5px; top: 100%; height: 21.5px; background: var(--win); }
 .win-today .main { overflow-x: clip; }
-
-/* 2026-11-21 audit: sidebar text that read under 4.5:1 or 11px */
 .side kbd { color: var(--on-frame-2); }
 .us-top { opacity: 1; font-size: 11px; color: var(--on-frame-2); }
 .us-top .faint { color: var(--on-frame-3); }
 .us-l { opacity: 1; color: var(--on-frame-2); }
 .dn-nb { font-size: 11px; opacity: 1; color: var(--muted); }
-/* 2026-11-21 polish: long task names on message chips end in an ellipsis instead of a hard cut */
 .ms-chips .ms-k.done { max-width: 42ch; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* 2026-11-21 adapt: on Messages the task panel gives way so the message list keeps its 480px floor */
 .win-messages.insp { grid-template-columns: minmax(540px, 1fr) minmax(0, var(--insp-w)); }
 .win-messages.insp .sheet { width: auto; }
-
-/* 2026-11-21 (Barrett): Today's three sections are cards like Completed's days. Each heading is tinted (Overdue red, Today mustard,
-   Next Day slate blue) with the count and time on the right; tasks sit under project names. */
 .td-plan { padding: 12px 14px 0; gap: 12px; }
 .td-sec { --sb: var(--sec-today-bg); --sl: var(--sec-today-line); background: var(--panel); border: 1px solid var(--sl); border-radius: var(--radius-sm); overflow: hidden; }
 .td-sec.over { --sb: var(--sec-over-bg); --sl: var(--sec-over-line); }
@@ -484,26 +397,18 @@ button.td-sh:hover { color: var(--text); background: color-mix(in srgb, var(--sl
 .td-pn .count { margin-left: auto; font-weight: 400; color: var(--muted); font-variant-numeric: tabular-nums; }
 .td-pg .tr-p { display: none; }
 .td-sec-none { padding: 10px 14px; }
-
-/* 2026-11-21 (Barrett): Tasks list groups get Completed's look: a larger heading, then tasks under project names. */
 .group .gh h2 { font: 700 15px/1.3 var(--font); }
 .group.by-proj .pg + .pg { border-top: 1px solid var(--line2); }
 .pg-h { display: flex; align-items: baseline; gap: 8px; padding: 9px 16px 1px 42px; font: 600 12.5px/1.3 var(--font); color: var(--text2); }
 .pg-n { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pg-h .count { margin-left: auto; font-weight: 400; color: var(--muted); font-variant-numeric: tabular-nums; }
 .pg .rt > .pcode, .pg .rt > .src { display: none; }
-
-/* 2026-11-21 (Barrett): sidebar group headings (Work, Reference, Upkeep, Projects, Tags) fold, and read as headings:
-   full cream, a rule above, the pages under them indented. */
 .side .side-sec { color: var(--on-frame); font-weight: 700; border-top: 1px solid var(--frame-line); padding-top: 12px; margin: 14px 0 4px; }
 .side .nav-main + .side-sec { border-top: 0; padding-top: 0; margin-top: 18px; }
 .side .side-toggle .ic { color: var(--on-frame-2); }
 .side .nav.small { padding-left: 12px; }
 .side .side-tags { margin-left: 12px; }
-/* 2026-11-21: a dot between a count and a time total, so "8 · 5 h" doesn't read as one number (Today, Completed) */
 .count + .dn-time::before { content: "· "; font-weight: 400; color: var(--muted); }
-/* 2026-11-21 (Barrett): the project name leads, as on Completed: flush left at the card edge, bold, in full text colour;
-   the tasks sit indented under it and their titles are a step lighter, so the eye lands on the project first. */
 .td-pn { padding: 12px 14px 2px; font: 700 14.5px/1.3 var(--font); color: var(--text); }
 .pg-h { padding: 12px 16px 2px; font: 700 14.5px/1.3 var(--font); color: var(--text); }
 .td-pn .count, .pg-h .count { font: 400 12.5px var(--font); color: var(--muted); }
@@ -511,9 +416,6 @@ button.td-sh:hover { color: var(--text); background: color-mix(in srgb, var(--sl
 .td-pg .trow { padding-left: 14px; }
 .pg .row { padding-left: 14px; }
 .td-pg:last-child { padding-bottom: 4px; }
-
-/* 2026-11-21 (Barrett): with no task picked, Today's right pane holds the two-week calendar and New Messages.
-   Picking a task replaces them with the task panel; Esc, the close button or clicking the task again brings them back. */
 .sheet.td-side { padding: 14px 18px 32px; gap: 14px; background: var(--win); }
 .td-side .td-strip { margin: 0; }
 .td-side .td-strip .gh { padding: 2px 2px 8px; }
@@ -544,14 +446,7 @@ button.td-sh:hover { color: var(--text); background: color-mix(in srgb, var(--sl
 @media (max-width: 800px) {
   .win.win-today:not(.has-sel) .pane { position: static; width: auto; box-shadow: none; }
 }
-
-/* ---------- 2026-11-22 (Barrett): "like Taskapp" ----------
-   Colour lives in a few small places: the gradient sidebar, a short coloured tick before each group name, pale chips
-   with a matching border, and the selected row (lavender with a violet edge). Everything else is white and cool gray.
-   Section headings are gray bands, not tinted cards. Rows are square, so the selected row's 3px edge is not a bar on a rounded box. */
 body { background: var(--frame-grad) fixed; }
-
-/* sidebar: the current page is a soft white pill (was an arrow); text stays where it was (negative margin) */
 .nav-item { margin: 0 -8px; padding: 5px 8px; border-radius: 8px; }
 .nav-item.big { padding: 7px 8px; border-bottom: 0; }
 .nav.small .nav-item { padding: 4px 8px; }
@@ -559,8 +454,6 @@ body { background: var(--frame-grad) fixed; }
 .nav-item:hover .nav-l { text-decoration: none; }
 .nav-item.on { background: var(--frame-on); }
 .nav-item.on::before { content: none; }
-
-/* Today sections and Tasks groups: gray band, coloured tick, count in a gray pill */
 .td-sec { --tk: var(--tick-today); background: var(--panel); border: 1px solid var(--line); }
 .td-sec.over { --tk: var(--tick-over); }
 .td-sec.next { --tk: var(--tick-next); }
@@ -573,34 +466,23 @@ button.td-sh:hover { background: color-mix(in srgb, var(--band-line) 50%, var(--
 .group > .gh { align-items: center; padding: 9px 14px; background: var(--band); border-bottom: 1px solid var(--band-line); }
 .group.shut > .gh { border-bottom: 0; }
 .group > .gh h2 { color: var(--text); }
-
-/* rows: hairline between rows, the selected row lavender with a violet edge */
 .td-sec .trow + .trow, .group .row + .row { border-top: 1px solid var(--line2); }
 .row { border-radius: 0; }
 .trow.sel, .row.sel, .trow.hi.sel { background: var(--h-sel); box-shadow: inset 3px 0 0 var(--accent); }
-
-/* chips: pale fill, matching 1px border, strong same-hue text */
 .chip { background: var(--chip-bg); color: var(--chip-fg); box-shadow: inset 0 0 0 1px var(--chip-line); font: 600 11.5px/1.2 var(--font); padding: 3px 9px; border-radius: 999px; }
 .chip.c-none, .chip.c-due, .chip.c-st, .chip.c-src { background: var(--due-bg); color: var(--due-fg); box-shadow: inset 0 0 0 1px var(--due-line); }
 .chip.c-due.soon { background: var(--soon-bg); color: var(--soon-fg); box-shadow: inset 0 0 0 1px var(--soon-line); }
 .chip.c-due.hot { background: var(--hot-bg); color: var(--hot-fg); box-shadow: inset 0 0 0 1px var(--hot-line); }
 button.chip:hover { filter: brightness(.97); }
-
-/* ---------- 2026-11-22 (Barrett): "Forest" frame, mock R11-1 (.impeccable/mocks/decision/round11-1-ink.html) ----------
-   An L-shaped green frame: the sidebar down the left and, on Today, the banner across the top, both on the frame.
-   The page is cream with white cards. Lime only in the banner (logo square, date, today's week tile); + New is tangerine.
-   Today's project headings: code and name in one 15px bold line, in text colour. */
 html, body { background: var(--frame-c); }
 .app { padding: 0; }
 .win { border-radius: var(--r-win) 0 0 0; box-shadow: none; margin-top: 12px; }
 .win.win-today { margin-top: 0; background: transparent; border-radius: 0; }
-
-/* sidebar */
 .side { padding: 20px 10px 12px; }
 .brand { gap: 9px; padding: 0 10px 18px; }
 .brand::before { content: ""; width: 24px; height: 24px; border-radius: 8px; background: var(--lime); flex: none; }
 .brand-name { font: 800 15px/24px var(--font); letter-spacing: -.01em; color: var(--on-frame); }
-.brand-sub { display: none; }   /* list name and version are the brand's tooltip */
+.brand-sub { display: none; }   
 .jump { background: var(--frame-fill); border: 0; color: var(--on-frame-2); border-radius: 10px; }
 .jump kbd { color: var(--on-frame-2); }
 .nav-item, .nav-item.big, .nav.small .nav-item { margin: 0 0 2px; border-radius: 10px; }
@@ -621,8 +503,6 @@ html, body { background: var(--frame-c); }
 .side .side-tag.on { background: var(--frame-on); color: var(--on-frame); font-weight: 600; }
 .side-projs .sp-c { flex: none; width: auto; min-width: 8ch; white-space: nowrap; font: 700 12px/1.3 var(--font); color: var(--on-frame-2); font-variant-numeric: tabular-nums; }
 .side .st-n { margin-left: auto; font-size: 12px; font-weight: 600; color: var(--on-frame-3); }
-
-/* Today: the banner sits on the frame; the plan and the pane are the cream page */
 .win.win-today { grid-template-columns: minmax(420px, 520px) minmax(0, 1fr); }
 .win.win-today > .main { background: var(--win); border-right: 0; border-top-left-radius: var(--r-win); }
 .win.win-today > .pane { background: var(--win); }
@@ -656,8 +536,6 @@ html, body { background: var(--frame-c); }
 .td-banner .btn.outline { border: 1.5px solid var(--frame-ctl-line); color: var(--on-frame); background: none; }
 .td-banner .btn.outline:hover { background: var(--frame-fill); }
 .td-banner .btn.primary { background: var(--cta); border-color: var(--cta); color: var(--cta-fg); }
-
-/* plan column: white cards on cream, section names coloured over a thin line of the same hue */
 .td-plan { padding: 16px 10px 0 24px; gap: 12px; }
 .td-sec { --sf: var(--sec-today-fg); --sl: var(--sec-today-line); background: var(--panel); border: 0; border-radius: var(--r-card); overflow: hidden; }
 .td-sec.over { --sf: var(--sec-over-fg); --sl: var(--sec-over-line); }
@@ -679,8 +557,6 @@ button.td-sh:hover { background: var(--row-hover); }
 .tr-due .when.due, .tr-hi { padding: 1px 8px; border-radius: 999px; font: 600 11.5px/1.45 var(--font); background: var(--due-bg); color: var(--due-fg); white-space: nowrap; }
 .tr-due .when.d-over { background: var(--hot-bg); color: var(--hot-fg); }
 .tr-hi { background: var(--soon-bg); color: var(--soon-fg); }
-
-/* right pane: This Week and Next and New Messages as white cards */
 .sheet.td-side { padding: 16px 24px 32px 14px; gap: 14px; background: var(--win); }
 .td-side .td-strip { background: var(--panel); border-radius: var(--r-card); padding: 12px 16px 10px; }
 .td-side .td-strip .gh { padding: 0 0 8px; }
@@ -703,7 +579,6 @@ button.td-sh:hover { background: var(--row-hover); }
 .tdm-g + .tdm-g { border-top: 1px solid var(--line); }
 .tdm-gh { font: 700 14px/1.3 var(--font); }
 .tdm-gh .count { margin-left: auto; padding: 1px 9px; border-radius: 999px; background: var(--h-bone); font: 700 12px/1.4 var(--font); color: var(--text2); }
-/* R11-1 build fixes after the first look */
 .td-banner { padding: 10px 24px 10px 0; gap: 10px 16px; }
 .td-banner .tb-actions { gap: 8px; }
 .td-sec.over .td-sh > span:first-child, .td-sh .td-sn { color: var(--sf); }
@@ -712,9 +587,6 @@ button.td-sh:hover { background: var(--row-hover); }
 .side .side-tag .sp-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tr-due .when { padding: 1px 8px; border-radius: 999px; font: 600 11.5px/1.45 var(--font); background: var(--due-bg); color: var(--due-fg); white-space: nowrap; }
 .tr-due .when.d-over { background: var(--hot-bg); color: var(--hot-fg); }
-
-
-/* 2026-11-24 (Barrett): adjustable Today split. Drag the divider between the plan and the pane; double-click resets. */
 .win.win-today > .main { grid-column: 1; }
 .win.win-today > .pane { grid-column: 2; }
 @media (min-width: 801px) { .win.win-today.td-split { grid-template-columns: var(--td-plan-w) minmax(0, 1fr); } }
@@ -723,23 +595,16 @@ button.td-sh:hover { background: var(--row-hover); }
 .td-split-h:hover::after, .td-splitting .td-split-h::after { background: var(--accent); }
 .td-splitting, .td-splitting * { cursor: col-resize !important; user-select: none !important; }
 @media (max-width: 800px) { .td-split-h { display: none; } }
-
-/* ===== 2026-11-24 batch 2 (Barrett) ===== */
-/* Steps: line breaks and "-" bullets; the Add-a-step box grows as you type */
 .cl-t .cl-ln { display: block; min-height: 1.35em; }
 .cl-t .cl-ul { margin: 2px 0; padding-left: 18px; }
 .cl-t .cl-ul li { margin: 1px 0; }
 textarea.cl-add, textarea.nf-stepin { min-height: 0; resize: none; overflow: hidden; line-height: 1.4; font: inherit; font-size: 13px; }
-/* New form: steps */
 .nf-steps { display: flex; flex-direction: column; gap: 2px; margin: 2px 0 4px; }
 .nf-step { display: flex; align-items: flex-start; gap: 6px; padding: 4px 6px; border-radius: 6px; background: var(--panel2); font-size: 13px; }
 .nf-step .cl-t { flex: 1; min-width: 0; }
 textarea.nf-stepin { width: 100%; margin-bottom: 8px; border: 1px dashed var(--line); border-radius: 6px; padding: 6px 8px; background: transparent; color: var(--text); }
-/* Task panel: Details on top */
 .isec.idet { border-top: 0; padding-top: 0; border-bottom: 1px solid var(--line); padding-bottom: 14px; margin-bottom: 14px; }
-/* Messages: "Add to..." menu opens to the right like the bar's other pop-ups */
 .ms-bar .popwrap .pop.ms-menu { left: 0; right: auto; }
-/* Week strip: tiles are buttons; numbers are open tasks due that day; click filters Tasks */
 button.tdw-d { border: 0; padding: 0; cursor: pointer; font: inherit; }
 button.tdw-d:hover, button.tdw-d.on { box-shadow: 0 0 0 2px var(--h-mus); }
 .tdw-d.zero .tdw-dot { opacity: .45; }
@@ -752,7 +617,6 @@ button.tdw-d:hover, button.tdw-d.on { box-shadow: 0 0 0 2px var(--h-mus); }
 .td-week.in-page .tdw-l { color: var(--muted); }
 .td-week.in-page .tdw-d.today { background: var(--lime); }
 .td-week.in-page .tdw-d.today .tdw-dot, .td-week.in-page .tdw-d.today .tdw-l { color: var(--on-lime); }
-/* Resizable sidebar and task panel */
 .side-h { position: fixed; top: 0; bottom: 0; left: calc(var(--side-w) - 4px); width: 8px; z-index: 30; cursor: col-resize; touch-action: none; }
 .pane-h { position: absolute; top: 0; bottom: 0; left: 0; width: 8px; z-index: 6; cursor: col-resize; touch-action: none; }
 .side-h::after, .pane-h::after { content: ""; position: absolute; top: 0; bottom: 0; left: 3px; width: 2px; border-radius: 2px; background: transparent; transition: background .15s; }
@@ -761,9 +625,6 @@ button.tdw-d:hover, button.tdw-d.on { box-shadow: 0 0 0 2px var(--h-mus); }
 .pane-sizing, .pane-sizing * { cursor: col-resize !important; user-select: none !important; }
 .pane-sizing .app, .pane-sizing .win { transition: none !important; }
 @media (max-width: 800px) { .side-h, .pane-h { display: none; } }
-
-/* ===== 2026-11-24 batch 3 (Barrett): Table mode, compact rows, Arrange presets ===== */
-/* Table: Explorer-style compact rows. Each row is a grid; hidden columns get width 0 and display:none. */
 .ttable { container: tt / inline-size; margin-top: 4px; }
 .tt-in { --w-chk: 30px; --w-project: 104px; --w-status: 104px; --w-priority: 70px; --w-day: 104px; --w-due: 112px; --w-steps: 52px; --w-changed: 96px; }
 .ttable.no-proj .tt-in { --w-project: 0px; }
@@ -804,8 +665,6 @@ button.tdw-d:hover, button.tdw-d.on { box-shadow: 0 0 0 2px var(--h-mus); }
 @container tt (max-width: 700px) { .tt-in { --w-steps: 0px; --w-priority: 0px; } .ttable .tt-c.c-steps, .ttable .tt-c.c-priority { display: none; } }
 @container tt (max-width: 560px) { .tt-in { --w-day: 0px; } .ttable .tt-c.c-day { display: none; } }
 @container tt (max-width: 440px) { .tt-in { --w-status: 0px; } .ttable .tt-c.c-status { display: none; } }
-
-/* Compact rows (Today cards and Tasks list rows): one line each; context and Next step are hidden. */
 .app.compact .row .tr-c, .app.compact .row .tr-next, .app.compact .trow .tr-c, .app.compact .trow .tr-next { display: none; }
 .app.compact .row { padding-block: 4px; align-items: center; }
 .app.compact .row > .when { margin-top: 0; }
@@ -818,9 +677,6 @@ button.tdw-d:hover, button.tdw-d.on { box-shadow: 0 0 0 2px var(--h-mus); }
 .app.compact .tr-t { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
 .app.compact .tr-p { flex: 0 1 auto; max-width: 45%; }
 .switch.off { opacity: .5; cursor: default; }
-
-/* ===== 2026-11-30 (Barrett): every page gets Today's green banner across the window ===== */
-/* Same layout as Today: the banner on the frame in row 1, the cream page (main) and the task panel in row 2. */
 .win:not(.win-today) { grid-template-rows: auto minmax(0, 1fr); margin-top: 0; background: transparent; border-radius: 0; }
 .win:not(.win-today) > .pg-banner { grid-row: 1; grid-column: 1 / -1; }
 .win:not(.win-today) > .main { grid-row: 2; grid-column: 1; background: var(--win); border-top-left-radius: var(--r-win); padding-top: 18px; }
@@ -828,33 +684,24 @@ button.tdw-d:hover, button.tdw-d.on { box-shadow: 0 0 0 2px var(--h-mus); }
 .pg-banner { position: relative; z-index: 30; flex-wrap: wrap; }
 .pg-banner .tb-title { flex: 0 1 auto; min-width: 0; cursor: default; }
 .pg-banner .page-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.pg-banner.pg-project .page-title { font-size: 26px; }   /* project pages: "code name" is long */
+.pg-banner.pg-project .page-title { font-size: 26px; }   
 .td-banner .btn.ghost { color: var(--on-frame); background: var(--frame-ctl); border-color: transparent; }
 .td-banner .btn.ghost:hover, .td-banner .btn.ghost.active { background: var(--frame-on); box-shadow: 0 0 0 1.5px var(--frame-ctl-line); }
-/* the old in-page topbar is gone, so nothing sticks above the Table header */
 .win:not(.win-today) .tt-h { top: 0; }
-/* Messages: fill the page height (was a fixed calc for the old topbar) */
 .win-messages > .main { display: flex; flex-direction: column; }
 .win-messages > .main > .content.view-messages { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .win-messages .msgs { height: auto; flex: 1; }
 .win:not(.win-today) .tray { top: 12px; max-height: calc(100vh - 110px); }
-/* Narrow windows: the buttons move to a second banner row instead of running off the right edge (Today's "Wrap Up" was cut off). */
 .td-banner { flex-wrap: wrap; }
 .td-banner .tb-actions { margin-left: auto; }
-/* 2026-11-30: banner dropdowns (View: List/Table/Board; Group: By Due Date/By Project), as the same translucent pills */
 .bn-sel { position: relative; display: inline-flex; align-items: center; border-radius: 999px; background: var(--frame-ctl); color: var(--on-frame); }
 .bn-sel select { appearance: none; -webkit-appearance: none; border: 0; background: none; color: inherit; font: 700 12.5px/1.2 var(--font); padding: 7px 28px 7px 13px; border-radius: 999px; cursor: pointer; box-shadow: none; }
 .bn-sel select:focus-visible { outline: 2px solid var(--lime); outline-offset: 1px; }
 .bn-sel select option { color: var(--text); background: var(--panel); }
 .bn-sel .ic { position: absolute; right: 10px; pointer-events: none; color: var(--on-frame-2); }
 .bn-sel:hover { background: var(--frame-on); }
-/* 2026-11-30 (Barrett): Claude usage bars (sidebar, bottom left) in the tangerine. Red stays as the near-limit warning. */
 .us-tr i, .us-row.mid .us-tr i { background: var(--cta); }
 .us-row.hi .us-tr i { background: var(--danger); }
-
-/* ---------- 2026-12-01 Messages: Slack Preview / Compact (Barrett) ----------
-   Preview: one meta line (sender, channel, time), then the first 3 sentences in body colour.
-   Compact: one line per message; the reading pane takes 3/5 of the width. Gmail rows unchanged for now. */
 .ms-mode { flex: none; }
 .ms-body.cp:not(.solo) { grid-template-columns: minmax(400px, 2fr) minmax(0, 3fr); }
 .win-messages.insp .ms-body.cp.open:not(.solo) { grid-template-columns: minmax(400px, 1fr) minmax(360px, 1fr); }
@@ -872,7 +719,6 @@ button.tdw-d:hover, button.tdw-d.on { box-shadow: 0 0 0 2px var(--h-mus); }
 .ms-row.seen .ms-text { color: var(--text2); }
 .ms-row.bot .ms-from { color: var(--muted); }
 .ms-pv .ms-chips { margin-top: 6px; }
-
 .ms-row.ms-cp { grid-template-columns: 16px 7px minmax(0, 15ch) minmax(0, 22ch) minmax(0, 1fr) auto auto; align-items: center; gap: 10px; padding: 7px 18px 7px 14px; font-size: 13.5px; }
 .ms-cp .ms-cb, .ms-cp .ms-ud { margin-top: 0; }
 .ms-cp .ms-from { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 650; color: var(--text); }
@@ -885,29 +731,19 @@ button.tdw-d:hover, button.tdw-d.on { box-shadow: 0 0 0 2px var(--h-mus); }
 .ms-flag { display: inline-grid; place-items: center; }
 .ms-flag.star { color: var(--star); }
 .ms-flag.on { color: var(--accent); }
-
-/* Open Slack message: reading size and a readable line length */
 .mv-body.src-slack { font-size: 15px; line-height: 1.6; padding-right: max(24px, calc(100% - 80ch)); }
-
-/* 2026-12-01 round 2: header on one row; status last before the gear, never wrapping */
 .ms-head { flex-wrap: nowrap; }
 .ms-head .ms-stat { order: 0; flex: 1 1 auto; min-width: 0; display: block; margin-left: 4px; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ms-head .ms-stat > span { display: inline; }
 .ms-head .tog { flex: none; white-space: nowrap; }
 .ms-chips .ms-kind { align-self: center; font-size: 12px; color: var(--muted); margin-right: 2px; }
-/* Compact: narrow name and channel columns so the message keeps most of the line */
 .ms-row.ms-cp { grid-template-columns: 16px 7px minmax(0, 12ch) minmax(0, 15ch) minmax(10ch, 1fr) auto auto; }
 .ms-cp .ms-where { font-size: 12px; }
-/* 2026-12-01 round 3: header may wrap again (nowrap made the page 4px too wide); Compact list keeps at least 640px */
 .ms-head { flex-wrap: wrap; }
 .ms-body.cp:not(.solo) { grid-template-columns: minmax(640px, 2fr) minmax(0, 3fr); }
 .ms-row.ms-cp { grid-template-columns: 16px 7px minmax(0, 13ch) minmax(0, 14ch) minmax(10ch, 1fr) auto auto; }
-/* 2026-12-01 round 4: the status line gives up its space (and truncates) before anything wraps */
 .ms-head .ms-stat { flex: 1 1 0; }
 .ms-row.ms-cp { grid-template-columns: 16px 7px minmax(0, 15ch) minmax(0, 14ch) minmax(10ch, 1fr) auto auto; }
-
-/* 2026-12-01 round 5: side pane hidden -> the list takes the width; a slim tab on the right edge brings the pane back.
-   The pane is always a grid column, never an overlay, so the list narrows when it shows. */
 .ms-body.shut, .ms-body.cp.shut { grid-template-columns: minmax(0, 1fr) 22px; grid-template-rows: none; }
 .ms-body.shut .ms-list { border-right: 0; border-bottom: 0; }
 .ms-tab { display: grid; place-items: start center; padding-top: 14px; border: 0; border-left: 1px solid var(--line); background: var(--h-card); color: var(--muted); cursor: pointer; }
@@ -917,32 +753,20 @@ button.tdw-d:hover, button.tdw-d.on { box-shadow: 0 0 0 2px var(--h-mus); }
 .ms-body.shut, .ms-body.cp.shut { grid-template-columns: minmax(0, 1fr) 30px; }
 .ms-tab { display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 8px; padding-top: 18px; font: 600 12px/1 var(--font); letter-spacing: .02em; color: var(--text2); }
 .ms-tab span { writing-mode: vertical-rl; }
-/* the Messages page always fills the width (it shrank to fit once the side pane was hidden) */
 .win-messages > .main > .content.view-messages { width: 100%; box-sizing: border-box; }
-
-/* 2026-12-01 polish: narrow windows stack Compact like the other layouts (the 640px list pushed the reader off-screen);
-   the status line keeps a readable width and moves to the next row instead of shrinking to "R.";
-   a squeezed Compact list narrows the sender and channel columns so the message keeps the room. */
 .ms-head .ms-stat { min-width: min(26ch, 100%); }
 .ms-list { container-type: inline-size; }
 @container (max-width: 860px) { .ms-row.ms-cp { grid-template-columns: 16px 7px minmax(0, 13ch) minmax(0, 11ch) minmax(10ch, 1fr) auto auto; } }
 @media (max-width: 1100px) {
   .ms-body.cp:not(.solo), .win-messages.insp .ms-body.cp.open:not(.solo) { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(200px, 45%) 1fr; }
 }
-
-/* 2026-12-01: Gmail rows like Slack's Preview: subject line under the sender, paperclip when the thread has an attachment */
 .ms-gm .ms-subj { margin-top: 2px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13.5px; font-weight: 600; color: var(--text); }
 .ms-row.seen.ms-gm .ms-subj { font-weight: 500; color: var(--text2); }
 .ms-gm .ms-text { margin-top: 2px; }
 .ms-meta .ms-att { flex: none; align-self: center; display: inline-flex; color: var(--muted); }
-
-/* 2026-12-01: message right-click menu; its New Task / Add to Existing forms float at the click point */
 .mctx { position: fixed; z-index: 300; width: 360px; max-width: calc(100vw - 16px); max-height: calc(100vh - 16px); overflow: auto; }
 .mctx > .pop { position: static; width: auto; }
 .pop.ms-ctx { width: 290px; }
-
-/* 2026-12-02 (Barrett): banner dropdowns for Days (multi-select, replaces the week strip) and Work / Personal (multi-select,
-   replaces the three buttons). Same translucent pill as .bn-sel. */
 .bn-dd { display: inline-flex; align-items: center; gap: 7px; border: 0; border-radius: 999px; background: var(--frame-ctl); color: var(--on-frame); font: 700 12.5px/1.2 var(--font); padding: 7px 11px 7px 13px; cursor: pointer; white-space: nowrap; }
 .bn-dd:hover, .bn-dd.open { background: var(--frame-on); }
 .bn-dd:focus-visible { outline: 2px solid var(--lime); outline-offset: 1px; }
@@ -961,9 +785,6 @@ button.tdw-d:hover, button.tdw-d.on { box-shadow: 0 0 0 2px var(--h-mus); }
 .dd-n { min-width: 22px; text-align: center; font-weight: 700; font-size: 12px; font-variant-numeric: tabular-nums; color: var(--text2); background: var(--panel3); border-radius: 999px; padding: 1px 6px; }
 .dd-n.zero { opacity: .45; }
 .dd-n.late { background: var(--h-red); color: var(--on-red); }
-
-/* 2026-12-02 (Barrett): Claude chat. The Claude button sits at the far right of the green banner on every page; the pane is
-   fixed on the right and the app narrows to make room (body.chat-open). */
 .chat-btn { display: grid; place-items: center; width: 34px; height: 34px; flex: none; border: 0; border-radius: 50%; background: var(--frame-ctl); color: var(--claude); cursor: pointer; }
 .chat-btn:hover { background: var(--frame-on); }
 .chat-btn.on { background: var(--claude); color: #fff; }
@@ -1017,8 +838,6 @@ body.chat-open .app { width: calc(100vw - var(--chat-w)); }
 .ch-h span { font-size: 12px; color: var(--muted); }
 .chat-ask .cl-mark { color: var(--claude); }
 @media (max-width: 1100px) { :root { --chat-w: 380px; } }
-
-/* 2026-12-02 (Barrett): attached files: the name opens the file, the grey path shows the full path to copy */
 .ffile.fx { flex-wrap: wrap; row-gap: 0; }
 .ffile.fx .ffo { flex: 0 1 auto; min-width: 0; padding-right: 4px; }
 .ffile.fx .ffo .ffn { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
@@ -1028,13 +847,9 @@ body.chat-open .app { width: calc(100vw - var(--chat-w)); }
 .ffile.pexp .ffp-b { color: var(--accent); }
 .ffull { flex-basis: 100%; display: flex; align-items: flex-start; gap: 6px; padding: 0 2px 8px 32px; }
 .ffull-t { flex: 1; min-width: 0; font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: var(--text2); background: var(--panel2); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; cursor: text; }
-
-/* 2026-12-03 (Barrett): New-form steps are editable boxes that look like the other fields; text uses the normal text colour. */
 .nf-step { padding: 0; background: none; align-items: center; }
 textarea.nf-stepedit { flex: 1; min-height: 0; resize: none; overflow: hidden; line-height: 1.4; font-size: 13px; padding: 7px 10px; field-sizing: content; color: var(--text); background: var(--panel); }
 .nf-steps { gap: 6px; }
-
-/* 2026-12-03 (Barrett): files and links in the New form. */
 .nf-att { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 7px 10px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--panel); font-size: 13px; overflow: hidden; }
 .nf-att .ffn { white-space: nowrap; }
 .nf-att .ffp { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
@@ -1042,33 +857,23 @@ input.nf-fl { width: 100%; margin-bottom: 8px; font-size: 13px; }
 .nf-att .ffn { color: var(--text); font-weight: 600; flex: none; max-width: 60%; overflow: hidden; text-overflow: ellipsis; }
 .nf-att .ffp { color: var(--muted); flex: 1 1 auto; direction: rtl; text-align: left; }
 .nf-att svg { flex: none; color: var(--muted); }
-
-/* ---------- 2026-12-09 (Barrett): source logos, and a dot only on unread Today messages ---------- */
 .src-logo { display: inline-flex; width: var(--sz, 18px); height: var(--sz, 18px); flex: none; }
 .src-logo svg { width: 100%; height: 100%; display: block; }
 .tdm { position: relative; }
 .tdm-ud { position: absolute; left: 13px; top: 13px; width: 7px; height: 7px; border-radius: 50%; background: var(--unread); }
-
-/* 2026-12-09: logo + wordmark lockups (Slack: bold lowercase; Gmail: regular, Google grey) */
 .src-lock { display: inline-flex; align-items: center; gap: calc(var(--sz, 18px) * .4); }
 .src-word { font-family: var(--font-display); font-size: calc(var(--sz, 18px) * .95); line-height: 1; letter-spacing: -.02em; }
 .src-lock.slack .src-word { font-weight: 400; color: var(--text2); letter-spacing: -.02em; }
 .src-lock.gmail .src-word { font-weight: 400; color: #5F6368; }
 :root[data-theme="dark"] .src-lock.gmail .src-word { color: #C4C7C5; }
-
-/* ---------- 2026-12-09: "+ New project…" form in the task panel ---------- */
 .ip-newproj { margin-top: 8px; }
 .ip-newproj .ip-foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
-
-/* ---------- 2026-12-09: bullets in task and project notes (noteHtml in tracker-core.js) ---------- */
 .note ul.nl { margin: 2px 0 0; padding-left: 18px; font-size: 13px; line-height: 1.5; color: var(--text2); overflow-wrap: anywhere; list-style: disc; }
 .note ul.nl ul.nl { margin: 0; list-style: circle; }
 .note ul.nl ul.nl ul.nl { list-style: square; }
 .note ul.nl li { margin: 0; }
 .note ul.nl + p, .note p + ul.nl { margin-top: 4px; }
 .inotesec .note ul.nl { font-size: 13.5px; color: var(--text); }
-
-/* ---------- 2026-12-09: Markdown in task and project notes (.nmd, noteHtml in tracker-core.js) ---------- */
 .note .nmd { margin-top: 2px; font-size: 13px; line-height: 1.5; color: var(--text2); overflow-wrap: anywhere; }
 .inotesec .note .nmd { font-size: 13.5px; color: var(--text); }
 .note .nmd > :first-child { margin-top: 0; }
@@ -1093,10 +898,6 @@ input.nf-fl { width: 100%; margin-bottom: 8px; font-size: 13px; }
 .note .nmd th, .note .nmd td { border: 1px solid var(--line); padding: 3px 8px; text-align: left; }
 .note .nmd input[type="checkbox"] { margin: 0 6px 0 0; vertical-align: -1px; }
 .note .nmd li:has(> input[type="checkbox"]) { list-style: none; margin-left: -16px; }
-
-
-/* ---------- 2026-12-09 (0.11-dev): To Sort, meeting action items from Zoom Notes (meeting_inbox.json) ----------
-   Top of Today and Tasks; only shown when items are waiting. Full violet border (no one-sided bar). */
 .ts-sec { margin: 12px 14px 4px; border: 2px solid var(--tosort-line); border-radius: var(--radius-sm); background: var(--panel); overflow: visible; flex-shrink: 0; }
 .content.view-list > .ts-sec { margin: 4px 0 14px; }
 .ts-h { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 9px 14px; background: var(--tosort-bg); border-bottom: 1px solid var(--tosort-line); border-radius: 4px 4px 0 0; }
@@ -1125,26 +926,15 @@ input.nf-fl { width: 100%; margin-bottom: 8px; font-size: 13px; }
 .ts-pop-h { font: 700 13px var(--font); margin-bottom: 6px; color: var(--tosort-fg); }
 .nav-ts { font: 700 11px var(--font); background: var(--tosort); color: var(--on-tosort); border-radius: 999px; padding: 0 7px; margin-left: 6px; line-height: 18px; }
 .nav-ts.old { box-shadow: 0 0 0 2px var(--lime); }
-
-/* 2026-12-10 (0.11-dev): To Sort entries grouped by meeting; the meeting's action items listed under the title */
 .ts-steps { margin: 4px 0 2px; padding-left: 18px; font: 400 13px/1.4 var(--font); color: var(--text2); }
 .ts-steps li { margin: 1px 0; overflow-wrap: anywhere; }
-
-/* 2026-12-10 (0.11-dev): high-priority (not done) rows tinted with the "Due today" chip's light red (Barrett).
-   Tasks table rows (.trw.prio-hi), Tasks list rows (.row.prio-hi) and Today/project rows (.trow.hi). Not ".hi" on the first two:
-   the old global .hi rule is the 6px dot and squashes a row. Hover a touch stronger; a selected row keeps the selection colour. */
 .trw.prio-hi, .row.prio-hi, .trow.hi { background: var(--hot-bg); }
 .trw.prio-hi:hover, .row.prio-hi:hover, .trow.hi:hover { background: color-mix(in srgb, var(--hot-bg) 80%, var(--hot-line)); }
 .trw.prio-hi.sel, .row.prio-hi.sel, .trow.hi.sel { background: var(--h-sel); }
-
-/* 2026-12-10 (0.11-dev): Today and Next Day section headers on a soft green band (Barrett picked #B1C7BC from mockups:
-   #3F715B mixed 65% toward #EEF5F0). Dark mode values are Claude's equivalent, not picked by Barrett. Overdue unchanged. */
 .td-sec.today > .td-sh, .td-sec.next > .td-sh { background: var(--sec-head-bg); border-bottom-color: var(--sec-head-bg); }
 .td-sec.today > .td-sh .td-sn, .td-sec.next > .td-sh .td-sn { color: var(--sec-head-fg); }
 .td-sec.today > .td-sh *:not(.td-sn), .td-sec.next > .td-sh *:not(.td-sn) { color: var(--sec-head-sub); }
 .td-sec.today > button.td-sh:hover, .td-sec.next > button.td-sh:hover { background: var(--sec-head-hover); }
-
-/* ---------- 2026-12-10 (Action Items Dev): Back button, registry buttons, new-project form layout ---------- */
 .nav-back { flex: 0 0 auto; display: inline-grid; place-items: center; width: 34px; height: 34px; margin-right: -12px; border-radius: 999px;
   border: 1px solid color-mix(in srgb, var(--on-frame) 35%, transparent); background: color-mix(in srgb, var(--on-frame) 10%, transparent);
   color: var(--on-frame); cursor: pointer; align-self: center; }
@@ -1163,36 +953,22 @@ input.nf-fl { width: 100%; margin-bottom: 8px; font-size: 13px; }
 .np-lab { font-size: 12.5px; color: var(--muted); padding-left: 9px; }
 .np-path { font-size: 12.5px; }
 .np-hint { font-size: 11.5px; color: var(--muted); line-height: 1.35; min-height: 1em; overflow-wrap: anywhere; }
-
-/* ---------- 2026-12-10 (Barrett): ask before Claude drafts a new project's notes file (draftAsk in tracker-core.js) ---------- */
 .draft-ask { position: fixed; right: 22px; bottom: 22px; z-index: 60; width: min(360px, calc(100vw - 44px)); background: var(--panel);
   color: var(--text); border: 1px solid var(--line); border-radius: var(--r-card, 12px); box-shadow: 0 10px 30px rgba(0,0,0,.18); padding: 14px 16px 12px; }
 .draft-ask .da-t { font-weight: 700; font-size: 14px; margin-bottom: 4px; }
 .draft-ask p { margin: 0 0 10px; font-size: 12.5px; color: var(--text2); line-height: 1.4; overflow-wrap: anywhere; }
 .draft-ask .da-b { display: flex; justify-content: flex-end; gap: 8px; }
-
-/* ---------- 2026-12-10: Find button next to Slack Link in the new-project forms (npFindSlack) ---------- */
 .np-slack { display: flex; flex-direction: column; gap: 4px; }
 .np-sl { display: grid; grid-template-columns: 1fr auto; gap: 6px; align-items: center; }
 .np-sl input { min-width: 0; }
-
-/* ---------- 2026-12-10 (Barrett): pop-ups that open from the green banner (New, New Project, Filter) inherited the banner's
-   on-frame white text and ghost buttons, so in the LIGHT theme their Cancel button and switch labels (Billable) were invisible
-   on the white pop. Pop-ups get their normal text and ghost-button colours back. ---------- */
 .td-banner .pop { color: var(--text); }
 .td-banner .pop .btn.ghost { color: var(--muted); background: transparent; border-color: transparent; box-shadow: none; }
 .td-banner .pop .btn.ghost:hover, .td-banner .pop .btn.ghost.active { color: var(--text); background: var(--panel2); box-shadow: none; }
-/* Same leak for segmented buttons (List Work / Personal, Priority, Filter's choices): back to the normal .seg look inside pop-ups. */
 .td-banner .pop .seg { background: var(--panel2); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 3px; }
 .td-banner .pop .seg button { border-radius: calc(var(--radius-sm) - 2px); padding: 4px 11px; font-weight: 500; color: var(--muted); background: transparent; }
 .td-banner .pop .seg button:hover { color: var(--text); }
 .td-banner .pop .seg button.on { background: var(--panel); color: var(--text); box-shadow: 0 0 0 1px var(--line); }
-.draft-ask .da-warn { color: var(--h-red, #B3261E); font-weight: 600; }   /* 2026-12-10: online-only file warning */
-
-/* ===== 2026-12-11 (Barrett): compact banner, the same on every page ===== */
-/* Smaller controls so the window can be narrowed without the banner dropping to a second row. One row always
-   (no wrap); as the banner narrows, the least useful bits hide (container queries below) and the search box shrinks.
-   Wrap Up Day is gone from Today; search sits just left of New (tracker-core.js tbActions). */
+.draft-ask .da-warn { color: var(--h-red, #B3261E); font-weight: 600; }   
 .td-banner, .pg-banner { flex-wrap: nowrap; min-height: 52px; padding: 8px 18px 8px 0; gap: 8px 12px; container-type: inline-size; container-name: banner; }
 .td-banner .tb-title { flex: 0 1 auto; min-width: 0; display: flex; align-items: baseline; gap: 8px; overflow: hidden; }
 .td-banner .page-title, .pg-banner .page-title { font-size: 26px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -1203,7 +979,6 @@ input.nf-fl { width: 100%; margin-bottom: 8px; font-size: 13px; }
 .td-banner .td-bar { width: 56px; height: 5px; }
 .td-banner .tb-actions { flex: 1 1 auto; min-width: 0; margin-left: auto; gap: 6px; flex-wrap: nowrap; justify-content: flex-end; }
 .td-banner .tb-actions > * { flex: none; }
-/* one height (28px) and one type size (12px) for every banner control */
 .td-banner .bn-dd { height: 28px; padding: 0 8px 0 11px; gap: 5px; font-size: 12px; }
 .td-banner .bn-dd-n { min-width: 16px; font-size: 10.5px; padding: 0 4px; }
 .td-banner .bn-sel select { height: 28px; padding: 0 24px 0 11px; font-size: 12px; }
@@ -1218,29 +993,23 @@ input.nf-fl { width: 100%; margin-bottom: 8px; font-size: 13px; }
 .td-banner .chat-btn { width: 28px; height: 28px; }
 .td-banner .chat-btn svg { width: 15px; height: 15px; }
 .td-banner .nav-back { width: 28px; height: 28px; margin-right: -6px; }
-/* the page name never shrinks (the search box and the date give way first); long project names still cut with … */
 .td-banner .tb-title { flex: none; }
 .pg-banner.pg-project .tb-title { flex: 0 1 auto; min-width: 140px; }
-/* narrower banners: drop extras in this order instead of wrapping or overlapping the title (thresholds measured 2026-12-11) */
 .td-banner .tb-actions > .search input:not(:focus):placeholder-shown { text-overflow: ellipsis; }
 @container banner (max-width: 1080px) { .td-banner .search kbd { display: none; } }
 @container banner (max-width: 880px) { .td-banner .td-pt { display: none; } }
 @container banner (max-width: 860px) { .td-banner .td-date, .td-banner .td-prog { display: none; } }
 .td-banner .bn-short { display: none; }
 @container banner (max-width: 940px) {
-  .td-banner .tb-actions > .search { flex: 0 0 28px; min-width: 28px; padding: 0 7px; }  /* search: icon until clicked */
+  .td-banner .tb-actions > .search { flex: 0 0 28px; min-width: 28px; padding: 0 7px; }  
   .td-banner .tb-actions > .search:focus-within { flex-basis: 170px; }
 }
 @container banner (max-width: 840px) {
-  .td-banner .tb-actions > .popwrap > .btn .bn-lbl { display: none; }     /* Filter and New become icon buttons */
+  .td-banner .tb-actions > .popwrap > .btn .bn-lbl { display: none; }     
   .td-banner .tb-actions > .popwrap > .btn { padding: 0 8px; }
-  .td-banner .bn-full { display: none; } .td-banner .bn-short { display: inline; }   /* "Both" / "Week" */
+  .td-banner .bn-full { display: none; } .td-banner .bn-short { display: inline; }   
 }
-@container banner (max-width: 640px) { .td-banner .tb-actions { flex-wrap: wrap; row-gap: 6px; } }   /* last resort: wrap, never overlap */
-
-
-/* ===== 2026-12-15 batch 1 (Barrett): sidebar, + New menu, Calendar, section header bands ===== */
-/* Projects row in the main sidebar: label opens the page, arrow folds the list */
+@container banner (max-width: 640px) { .td-banner .tb-actions { flex-wrap: wrap; row-gap: 6px; } }   
 .nav-prow { display: flex; align-items: stretch; gap: 2px; }
 .nav-prow > .nav-item { flex: 1; min-width: 0; }
 .nav-parr { flex: none; width: 28px; display: grid; place-items: center; border: 0; background: none; color: var(--on-frame-3); border-radius: var(--radius-sm); cursor: pointer; }
@@ -1251,40 +1020,28 @@ input.nf-fl { width: 100%; margin-bottom: 8px; font-size: 13px; }
 .side-tagtog { display: flex; align-items: center; gap: 6px; }
 .side-tagtog .ic { margin-left: auto; transition: transform .18s; }
 .side-tagtog.shut .ic { transform: rotate(-90deg); }
-/* + New menu */
 .pop-newmenu { min-width: 180px; padding: 6px; display: flex; flex-direction: column; gap: 2px; right: 0; left: auto; }
 .td-banner .pop-newmenu .nm-item, .nm-item { display: block; width: 100%; text-align: left; padding: 8px 12px; border: 0; border-radius: var(--radius-sm); background: none; font: 600 13.5px/1.3 var(--font); color: var(--text); cursor: pointer; }
 .nm-item:hover, .nm-item:focus-visible { background: var(--row-hover); }
-/* Calendar: no Unscheduled column */
 .cal.no-tray { grid-template-columns: minmax(0, 1fr); }
-/* Tasks / Reminders / project page group headers: the same green band as Today's sections */
 .group > button.gh { background: var(--sec-head-bg); border-bottom-color: var(--sec-head-bg); }
 .group > button.gh::before { display: none; }
 .group > button.gh h2 { color: var(--sec-head-fg); }
 .group > button.gh .count, .group > button.gh .hint, .group > button.gh .ic { background: none; color: var(--sec-head-sub); }
 .group > button.gh:hover { background: var(--sec-head-hover); }
-/* Overdue (Today and Tasks): the same band in the late pill's red */
 .group.g-over > button.gh, .td-sec.over > .td-sh { background: var(--hot-bg); border-bottom-color: var(--hot-line); }
 .group.g-over > button.gh h2, .td-sec.over > .td-sh .td-sn, .td-sec.over .td-sh > span:first-child { color: var(--hot-fg); }
 .group.g-over > button.gh .count, .group.g-over > button.gh .hint, .group.g-over > button.gh .ic, .td-sec.over > .td-sh *:not(.td-sn) { color: var(--hot-fg); }
 .group.g-over > button.gh:hover, .td-sec.over > button.td-sh:hover { background: color-mix(in srgb, var(--hot-bg) 70%, var(--hot-line)); }
-
-
-/* ===== 2026-12-15 (Barrett): To Sort, tick single action items ===== */
 .ts-pick-sp { width: 13px; flex: none; }
 .ts-steps.ts-steps-pick { list-style: none; padding-left: 0; }
 .ts-st { display: flex; align-items: flex-start; gap: 7px; cursor: pointer; padding: 1px 0; }
 .ts-st input { margin: 3px 0 0; flex: none; accent-color: var(--tosort); }
 .ts-st:hover span { color: var(--text); }
-
-/* 2026-12-15 (Barrett): Overdue band in the dark red, white text (replaces the light red band above) */
 .group.g-over > button.gh, .td-sec.over > .td-sh { background: var(--over-band); border-bottom-color: var(--over-band); }
 .group.g-over > button.gh h2, .td-sec.over > .td-sh .td-sn, .td-sec.over .td-sh > span:first-child,
 .group.g-over > button.gh .count, .group.g-over > button.gh .hint, .group.g-over > button.gh .ic, .td-sec.over > .td-sh *:not(.td-sn) { color: var(--over-band-fg); }
 .group.g-over > button.gh:hover, .td-sec.over > button.td-sh:hover { background: var(--over-band-hover); }
-
-
-/* ===== 2026-12-15 (Barrett): table views: expand arrows, steps under rows, Projects table ===== */
 .tt-in { --w-exp: 34px; }
 .tt-h, .trw { grid-template-columns: var(--w-chk) minmax(0, 1fr) var(--w-project) var(--w-status) var(--w-priority) var(--w-day) var(--w-due) var(--w-steps) var(--w-changed) var(--w-exp); }
 .c-exp { grid-column: 10; padding: 0 4px; display: flex; justify-content: center; overflow: visible; }
@@ -1301,7 +1058,6 @@ input.nf-fl { width: 100%; margin-bottom: 8px; font-size: 13px; }
 .t-steps .cl-ln { display: block; }
 .trw-steps { padding: 6px 12px 8px 44px; border-bottom: 1px solid var(--line2); background: var(--panel2); }
 .row-steps { margin-top: 6px; }
-/* Projects table */
 .pjtable { container: pjt / inline-size; margin-top: 4px; background: var(--panel); border-radius: var(--r-card, 16px); box-shadow: var(--shadow); overflow: hidden; }
 .pjt-h, .pjr { display: grid; grid-template-columns: 30px 110px minmax(0, 1fr) 80px 64px 96px 112px 34px; align-items: center; }
 .pjt-h { position: sticky; top: 0; z-index: 3; background: var(--panel); border-bottom: 1px solid var(--line); }
@@ -1323,9 +1079,6 @@ input.nf-fl { width: 100%; margin-bottom: 8px; font-size: 13px; }
 .pj-sub .trw:hover { background: var(--row-hover); }
 .pj-sub-empty { padding: 8px 44px; }
 @container pjt (max-width: 640px) { .pjt-h, .pjr { grid-template-columns: 30px 90px minmax(0, 1fr) 0 56px 0 104px 34px; } .pc-bill, .pc-prog { display: none; } }
-
-
-/* ===== 2026-12-15 (Barrett): Tasks / Reminders / project page groups look like Today's cards; Projects List headers as bands ===== */
 .group { padding: 0; border-radius: var(--r-card, 16px); margin-bottom: 12px; overflow: hidden; }
 .group > .gh, .group > button.gh { padding: 10px 16px; border-radius: 0; }
 .group > .gh h2 { font: 700 15px/1.3 var(--font); }
@@ -1333,11 +1086,9 @@ input.nf-fl { width: 100%; margin-bottom: 8px; font-size: 13px; }
 .group .pg-h { padding: 12px 16px 2px; font: 700 15px/1.3 var(--font); color: var(--text); }
 .group .pg .row { padding-left: 14px; }
 .ttable .group > .gh, .ttable .group > button.gh { padding: 10px 16px; }
-/* List row arrow (steps) */
 .row .r-exp { flex: none; align-self: flex-start; margin: 0 0 0 4px; }
 .row .r-exp-sp { flex: none; width: 28px; }
 .row .row-steps { margin-top: 6px; }
-/* Projects page List: each project's header is the green band */
 .plist { border-radius: var(--r-card, 16px); margin-bottom: 12px; }
 .plist-h { padding: 0 10px 0 0; background: var(--sec-head-bg); }
 .plist-h:hover { background: var(--sec-head-hover); }
@@ -1349,14 +1100,10 @@ input.nf-fl { width: 100%; margin-bottom: 8px; font-size: 13px; }
 .plist-h .btn.ghost:hover { background: rgba(255,255,255,.35); }
 .plist .rows { border-top: 0; padding: 0; }
 .plist .rows .row { padding: 8px 12px 8px 14px; }
-/* 2026-12-15 fix: the List row grid gets a 4th column for the arrow; steps take a full line under the title */
 .row { grid-template-columns: 20px minmax(0, 1fr) auto 28px; }
 .row .r-exp, .row .r-exp-sp { grid-column: 4; margin: 0; }
 .rt .row-steps { flex: 1 1 100%; width: 100%; }
 .rt .row-steps { order: 99; }
-
-
-/* ===== 2026-12-15 (Barrett): Projects table formatted like the Tasks table ===== */
 .pjtable { background: none; box-shadow: none; border-radius: 0; overflow: visible; }
 .pjt-h { position: sticky; top: var(--tb-h, 0px); z-index: 3; background: var(--topbar-bg, var(--bg)); border-bottom: 1px solid var(--line); margin-bottom: 8px; }
 .pjt-h .tt-c { padding-block: 6px; }
@@ -1364,65 +1111,42 @@ input.nf-fl { width: 100%; margin-bottom: 8px; font-size: 13px; }
 .pjr { min-height: 32px; font-size: 13.5px; }
 .pjr .pc-code { font-weight: 600; }
 .pjr .pc-name { font-weight: 500; }
-/* 2026-12-15 fix (Barrett): a project's task rows in the Projects table look like Tasks table rows: white, full width, no beige
-   gap on the left; the hierarchy shows as a small indent of the check column only. Steps keep the beige panel. */
 .pj-sub { padding-left: 0; background: none; border-bottom: 1px solid var(--line2); }
 .pj-sub .tt-in { --w-chk: 54px; }
 .pj-sub .trw .c-chk { padding-left: 30px; }
 .pj-sub .trw-steps { padding-left: 68px; }
 .pj-sub .trw:last-child { border-bottom: 0; }
-.pjt-h { top: 0; }   /* 2026-12-15: stick to the very top of the page area when scrolled */
-/* 2026-12-15 fix: table column labels stick flush with the top of the page area (.main has 18px top padding), so no rows peek above them */
+.pjt-h { top: 0; }   
 .tt-h, .pjt-h { top: -18px; }
 .win .tt-h, .win .pjt-h { top: -18px; }
 .app .win:not(.win-today) .tt-h { top: -18px; }
-
-
-/* ===== 2026-12-15 (Barrett): This Week page ===== */
-/* the task pane, when a task is open, looks like it does on Tasks (white, with a divider), not part of the page */
 .win.win-today.has-sel > .pane { background: var(--panel); border-left: 1px solid var(--line); }
-/* week arrow next to the title */
 .td-banner .wk-nav { margin-left: 2px; }
-/* Table view inside the plan column */
 .td-plan.td-table { padding: 12px 20px 0; }
 .td-plan.td-table .ttable { margin-top: 0; }
-/* List cards: arrow at the right, steps under the card */
 .trow { flex-wrap: wrap; }
 .trow > .r-exp { flex: none; align-self: flex-start; margin: 0; }
 .trow > .r-exp-sp { flex: none; width: 24px; }
 .trow > .tr-steps { flex: 1 1 100%; margin: 2px 0 2px 54px; }
 .td-sec-none { padding: 10px 22px 12px; }
-/* 2026-12-15 (Barrett): This Week's table has no Project or Due columns (the day sections already say when it's due) */
 .ttable.no-due .tt-in { --w-due: 0px; }
 .ttable.no-due .tt-c.c-due { display: none; }
-
-/* 2026-12-15 (Barrett): no Changed column in any table */
 .tt-in { --w-changed: 0px; }
-/* This Week table: Task, project code, (Priority when wide), Steps; no Do On, Status or Due. Steps always shown. */
 .ttable.wk-tbl .tt-in { --w-day: 0px; --w-status: 0px; --w-project: 84px; --w-steps: 52px; }
 .ttable.wk-tbl .tt-c.c-day, .ttable.wk-tbl .tt-c.c-status { display: none; }
 .ttable.wk-tbl .trw .tt-c.c-steps { display: block; }
 .ttable.wk-tbl .tt-h .tt-c.c-steps { display: flex; }
 .ttable.wk-tbl .tt-c.c-project { display: flex; }
-
-/* 2026-12-15 (Barrett): Calendar (and This Week's week card): High priority and overdue in the same colours as the other views */
 .mini.prio-hi, .mchip.prio-hi, .k-due .mchip.prio-hi, .k-span .mchip.prio-hi { background: var(--hot-bg); }
 .mini.prio-hi:hover, .mchip.prio-hi:hover { background: color-mix(in srgb, var(--hot-bg) 70%, var(--hot-line)); }
 .mini.late .mt, .mchip.late, .mchip.late span, .sev.late span { color: var(--hot-fg); font-weight: 600; }
 .sev.prio-hi { background: var(--hot-bg); border-radius: 4px; }
 .mini.sel.prio-hi, .mchip.sel.prio-hi { box-shadow: inset 0 0 0 1px var(--hot-line); }
-/* 2026-12-15: so red only means overdue / High in the Calendar: plain due-date chips (Month) are neutral, plain "due" labels (Week, Day) are grey */
 .k-due .mchip:not(.prio-hi):not(.late) { background: var(--panel2); }
 .mini .mm .when.due:not(.d-over) { color: var(--text2); background: none; font-weight: 500; }
-
-
-/* ===== 2026-12-15 (Barrett): task pane registry buttons (Project Folder, Notes File, Meeting Notes, Slack Channel) ===== */
 .iact.ireg { flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .iact.ireg .btn { gap: 5px; }
 .iact.ireg .pj-slack svg { width: 13px; height: 13px; }
-
-
-/* ===== 2026-12-15 (Barrett): editable .md viewer (Preview | Edit, Save) ===== */
 .md-bar { display: flex; align-items: center; gap: 10px; padding: 8px 16px 8px 20px; border-bottom: 1px solid var(--line2); }
 .md-bar .sp { flex: 1; }
 .md-st { font-size: 12.5px; color: var(--text2); }
@@ -1432,9 +1156,6 @@ input.nf-fl { width: 100%; margin-bottom: 8px; font-size: 13px; }
 .md-body.editing { padding: 0; }
 .md-edit { display: block; width: 100%; box-sizing: border-box; min-height: 100%; field-sizing: content; resize: none; border: 0; outline: 0; padding: 16px 20px 40px;
   background: var(--panel); color: var(--text); font: 13px/1.6 ui-monospace, "Cascadia Mono", Consolas, monospace; tab-size: 2; white-space: pre-wrap; }
-
-
-/* ===== 2026-12-15 (Barrett): Messages Table ===== */
 .mtable { padding: 0 0 8px; }
 .mt-head, .mt-row { display: grid; grid-template-columns: 30px 22px minmax(110px, 1.3fr) minmax(130px, 1.7fr) minmax(160px, 3.2fr) 70px minmax(90px, 1fr) 70px 30px; align-items: center; column-gap: 8px; padding: 0 10px 0 8px; }
 .mt-head { position: sticky; top: 0; z-index: 2; background: var(--h-paper); border-bottom: 1px solid var(--line); font: 600 12px/1 var(--font); color: var(--text2); padding-block: 9px; }
@@ -1463,7 +1184,6 @@ input.nf-fl { width: 100%; margin-bottom: 8px; font-size: 13px; }
 .mt-load { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 10px; font-size: 12.5px; }
 .mt-more { margin-top: 8px; font-size: 12.5px; }
 .ms-body.tbl .ms-grp { padding: 14px 22px 6px; }
-/* narrow list (side pane open): drop the Message column, then Task(s) */
 @container (max-width: 860px) {
   .mt-head, .mt-row { grid-template-columns: 30px 22px minmax(90px, 1.1fr) minmax(110px, 1.6fr) 72px minmax(100px, 1.3fr) 78px 30px; }
   .mt-head .c-msg, .mt-row .c-msg { display: none; }
@@ -1472,10 +1192,8 @@ input.nf-fl { width: 100%; margin-bottom: 8px; font-size: 13px; }
   .mt-head, .mt-row { grid-template-columns: 30px 22px minmax(80px, 1fr) minmax(90px, 1.4fr) 64px 70px 30px; }
   .mt-head .c-msg, .mt-row .c-msg, .mt-head .c-task, .mt-row .c-task { display: none; }
 }
-
-/* ===== 2026-12-16 (Barrett): Messages Table trims: no Star / Project columns, starred row tint, time beside the arrow ===== */
 .mt-head, .mt-row { grid-template-columns: 30px minmax(110px, 1.3fr) minmax(130px, 1.7fr) minmax(160px, 3.2fr) minmax(90px, 1fr) max-content 26px; column-gap: 8px; }
-.mt-head .c-exp, .mt-row .c-exp { grid-column: auto; padding: 0; }   /* the Tasks table's .c-exp { grid-column: 10 } was pushing the arrow into an extra column */
+.mt-head .c-exp, .mt-row .c-exp { grid-column: auto; padding: 0; }   
 .mt-head .c-time, .mt-row .c-time { justify-content: flex-end; }
 .mt-row.starred { background: var(--h-star-row); }
 .mt-row.starred:hover { background: var(--row-hover); }

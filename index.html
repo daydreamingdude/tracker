@@ -11,21 +11,20 @@
 <meta name="apple-mobile-web-app-title" content="Tasks">
 <meta name="theme-color" content="#1f5a40">
 <meta name="robots" content="noindex">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-3Jq0wlTkRuPn+Ew5et9hianDyF76UamumnBiuACBMnQ=' 'sha256-qtwr+lFXjRkG0QnzdIDp3SuvL6lIsh96ZyQvmt7MwPo='; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self'; connect-src https://api.dropboxapi.com https://content.dropboxapi.com; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self'; connect-src https://api.dropboxapi.com https://content.dropboxapi.com; base-uri 'none'; form-action 'none'; object-src 'none'">
 <link rel="stylesheet" href="tracker-base.css">
 <link rel="stylesheet" href="tracker-frame.css">
 <link rel="stylesheet" href="tracker-work.css">
 <link rel="stylesheet" href="tracker-hybrid.css">
 <link rel="stylesheet" href="tracker-phone.css">
-<script>window.TRACKER_CONFIG = { version: "0.09", ownFile: "todo.json", listName: "Personal" };</script>
+<script src="tracker-config.js"></script>
 </head>
 <body>
 <div id="app" class="app boot"></div>
 <div id="toast"></div>
 <datalist id="alltags"></datalist>
 <script async src="lib-marked-4.3.0.min.js"></script>
-<script async src="lib-dompurify-3.0.6.min.js"></script>
+<script async src="lib-dompurify-3.5.2.min.js"></script>
 <script src="tracker-core.js"></script>
-<script>startup();</script>
 </body>
 </html>

@@ -1,45 +1,31 @@
-/* Task Tracker core, personal v0.09 (2026-12-19): the work tracker's v0.11 engine (Forest look: L-frame banner, sidebar,
-   section bands, tables, This Week) with the work-only parts taken out (projects, proposals, reminders, messages, billable,
-   the Claude chat, To Sort, the Zoom Notes registry, the Work / Personal switch). Put back from the personal v0.08 engine:
-   Dropbox storage for the phone page, the phone layout, Handoff, the Ideas / Notes / Files / For Claude / Archive pages.
-   The todo.json format is the personal one (no "projects" key; no doneOn, slips, files or links on items).
-   Each page sets optional window.TRACKER_CONFIG, loads the css files, then calls startup().
-
-   Settings (window.TRACKER_CONFIG):
-   ownFile: the data file this page reads and writes (in the folder you connect).
-
-   Items with kind "idea" live on the Ideas page and stay out of Tasks, the calendar and the counts.
-*/
 const CONFIG = Object.assign({ ownFile: "todo.json", listName: "Personal", version: "", readOnlySources: [], storeKey: "tt", trackerRel: "" }, window.TRACKER_CONFIG || {});
-const SK = k => CONFIG.storeKey + "-" + k; // browser storage keys: "tt-ui", "tt-theme", ... (same keys as v0.08)
+const SK = k => CONFIG.storeKey + "-" + k;
 
 const STATUSES = ["in progress", "open", "waiting", "on hold", "done"];
 const STATUS_VAR = { "open": "--s-open", "in progress": "--s-progress", "waiting": "--s-waiting", "on hold": "--s-hold", "done": "--s-done" };
-const PRIOS = ["high", "normal"]; // 2026-11-24 (Barrett): Low removed. Anything still saved as "low" shows (and sorts) as normal.
+const PRIOS = ["high", "normal"];
 const prioOf = i => i?.priority === "high" ? "high" : "normal";
 const POLL_MS = 4000;
 const DOC_EXT = new Set(["md", "markdown", "txt", "py", "ps1", "psm1", "sh", "bash", "zsh", "r", "js", "ts", "json", "yml", "yaml", "toml", "ini", "conf", "cfg", "sql", "bat", "cmd", "html", "css", "xml", "csv", "env.example"]);
 const SKIP_DIRS = new Set(["node_modules", "__pycache__", ".git", ".venv", "venv", ".ipynb_checkpoints"]);
 const MAX_VIEW_BYTES = 600000;
-/* Repeat codes: number + d/w/m/y. Stored on the item as "repeat". */
 const REPEATS = { "": "Doesn't repeat", "1d": "Daily", "1w": "Weekly", "2w": "Every 2 weeks", "1m": "Monthly", "3m": "Every 3 months", "6m": "Every 6 months", "1y": "Yearly" };
 
-/* ---------- State ---------- */
 const own = { dir: null, data: null, mod: 0, needsReconnect: false, missing: false, error: "" };
 const ro = CONFIG.readOnlySources.map(s => ({ ...s, dir: null, data: null, needsReconnect: false, error: "" }));
 const mdRoot = { dir: null, needsReconnect: false };
 const ui = {
-  view: "today", q: "", pal: null, clFocus: null, dueDays: new Set() /* 2026-12-02: days picked in the Days dropdown (was dueDay, one day) */, statuses: new Set(), prios: new Set() /* 2026-12-11: Priority filter chips (not saved, like statuses) */, tags: new Set(), showDone: false, group: "status", sort: "due", projMode: "cards", wrap: false, planOrder: null, tcdrag: null, clEdit: null, cldrag: null, /* 0.8-dev: default sort is due date (priority no longer moves tasks to the top) */
+  view: "today", q: "", pal: null, clFocus: null, dueDays: new Set() , statuses: new Set(), prios: new Set() , tags: new Set(), showDone: false, group: "status", sort: "due", projMode: "cards", wrap: false, planOrder: null, tcdrag: null, clEdit: null, cldrag: null, 
   open: new Set(), confirm: null, pendingRender: false, tagAdd: null, askAbout: null, dragging: false,
   pop: null, nf: { title: "", tags: "", priority: "normal", day: "", due: "", repeat: "" },
   cal: "week", anchor: null, md: null, mdSize: "normal", tagStyle: "color", collapsed: new Set(),
-  sel: null, fpath: new Set() /* 2026-12-02: attached files showing their full path */, tasksMode: "list", byProj: false, compact: false, sortDesc: false, ask: false, undo: null, tagsOpen: false,
+  sel: null, fpath: new Set() , tasksMode: "list", byProj: false, compact: false, sortDesc: false, ask: false, undo: null, tagsOpen: false,
   proj: null
 };
 try {
   const s = JSON.parse(localStorage.getItem(SK("ui")) || "{}");
   for (const k of ["view", "cal", "mdSize", "tagStyle", "tasksMode", "group", "sort"]) if (s[k]) ui[k] = s[k];
-  ui.view = "today"; // 2026-11-20: always open on Today; the other saved settings still load.
+  ui.view = "today";
   if (Array.isArray(s.collapsed)) ui.collapsed = new Set(s.collapsed);
   ui.tagsOpen = s.tagsOpen === true;
   if (s.planOrder && Array.isArray(s.planOrder.ids)) ui.planOrder = s.planOrder;
@@ -50,25 +36,21 @@ try {
   if (s.sortDesc === true) ui.sortDesc = true;
   if (!["list", "table", "board"].includes(ui.tasksMode)) ui.tasksMode = "list";
 } catch {}
-/* 2026-11-30 (Barrett): "on first load, all subsections on the left side panel are collapsed": Work, Reference, Upkeep, Projects
-   and Tags start shut every time the app opens; opening one still works for the rest of the session. */
-for (const k of ["side:misc"]) ui.collapsed.add(k);  // 2026-12-15: Misc starts folded on every launch
+for (const k of ["side:misc"]) ui.collapsed.add(k);
 ui.tagsOpen = false;
 ui.tasksMode = "table";
-if (ui.group === "project") ui.group = "due";   // no projects in the personal list
+if (ui.group === "project") ui.group = "due";
 for (const k of [...ui.collapsed]) if (/^(list|rem|props|project|projects|personal|plist):/.test(k) || /^today:(sec-|wk-)/.test(k)) ui.collapsed.delete(k);
 ui.wkOff = 0; ui.wkMode = "table";
-ui.tExp = new Set();   // 2026-12-15: table expand arrows (not saved)
-const listPick = arr => arr;   // personal: one list (the work Work / Personal and Billable filters are gone)
+ui.tExp = new Set();
+const listPick = arr => arr;
 const saveUi = () => { try { localStorage.setItem(SK("ui"), JSON.stringify({ view: ui.view, cal: ui.cal, mdSize: ui.mdSize, tagStyle: ui.tagStyle, tasksMode: ui.tasksMode, group: ui.group, sort: ui.sort, tagsOpen: ui.tagsOpen, collapsed: [...ui.collapsed], planOrder: ui.planOrder, todayW: ui.todayW || null, inspW: ui.inspW || null, sideW: ui.sideW || null, compact: !!ui.compact, sortDesc: !!ui.sortDesc })); } catch {} };
 try { const th = localStorage.getItem(SK("theme")); if (th === "dark" || th === "light") document.documentElement.dataset.theme = th; } catch {}
-/* File explorer state */
 const fx = { cache: new Map(), pending: new Set(), open: new Set([""]), all: true, search: null, index: null, indexing: false,
   mode: "names", text: new Map(), csearch: null, recent: [] };
 try { fx.recent = JSON.parse(localStorage.getItem(SK("recent")) || "[]"); } catch {}
 const saveRecent = () => { try { localStorage.setItem(SK("recent"), JSON.stringify(fx.recent)); } catch {} };
 const MAX_SEARCH_BYTES = 1000000;
-/* Upkeep: a daily snapshot in history/ (never deleted by the page) and archiving of old finished items. */
 const ARCHIVE_DAYS = 30;
 const HISTORY_DIR = "history";
 const fileBase = () => CONFIG.ownFile.replace(/\.json$/i, "");
@@ -78,7 +60,6 @@ const hist = { list: null, error: "", loading: false };
 let queue = Promise.resolve();
 let busy = false;
 
-/* ---------- Helpers ---------- */
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const ymd = d => d.toLocaleDateString("en-CA");
@@ -92,18 +73,15 @@ const hue = s => { let h = 7; for (const c of s) h = (h * 31 + c.charCodeAt(0)) 
 const parseTags = s => [...new Set(String(s).split(",").map(t => t.trim().toLowerCase().replace(/^#/, "")).filter(Boolean))];
 const sc = st => `var(${STATUS_VAR[st] || "--s-open"})`;
 const isIdea = i => i.kind === "idea";
-/* Reminders and proposals are work-only for now (2026-12-19: Barrett, reminders "not yet"); these stay false. */
 const isRem = i => false;
 const isProp = i => false;
 const notTask = i => isIdea(i);
 const kindWord = i => isIdea(i) ? "Idea" : "Task";
-/* The day a done task was finished: doneOn if a work-style save set it, otherwise its last change (the personal format has no doneOn). */
 const doneDay = i => i.doneOn || i.changed || "";
 const ext = name => { const m = /\.([^.]+)$/.exec(name.toLowerCase()); return m ? m[1] : ""; };
 const isMd = name => ["md", "markdown"].includes(ext(name));
 const isDoc = name => DOC_EXT.has(ext(name)) || /^(readme|license|makefile|dockerfile)$/i.test(name);
 const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
-/* Title case for headers (0.5-dev). Small words stay lower case except at the start. */
 const SMALL_WORDS = new Set(["a", "an", "and", "as", "at", "but", "by", "for", "in", "of", "on", "or", "the", "to", "with"]);
 const tc = s => String(s).split(" ").map((w, k) => k && SMALL_WORDS.has(w.toLowerCase()) ? w.toLowerCase() : w.charAt(0).toUpperCase() + w.slice(1)).join(" ");
 function shiftDate(s, rep) {
@@ -117,10 +95,9 @@ function shiftDate(s, rep) {
 }
 function toast(msg) {
   const t = $("#toast"); if (!t) return;
-  if (ui.undo) { if (!/^(Not saved|Couldn't)/.test(msg)) return; endUndo(); } // the Undo message stays put unless something failed
+  if (ui.undo) { if (!/^(Not saved|Couldn't)/.test(msg)) return; endUndo(); }
   t.textContent = msg; t.classList.remove("act"); t.classList.add("show"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("show"), 1800);
 }
-/* Undo for ticking a task done: a 7-second message with an Undo button; Cmd-Z / Ctrl-Z does the same. Only the last tick can be undone. */
 const UNDO_MS = 7000;
 let undoTimer = 0;
 function showUndo(u, msg) {
@@ -133,10 +110,9 @@ function showUndo(u, msg) {
 function endUndo() { clearTimeout(undoTimer); ui.undo = null; $("#toast")?.classList.remove("show", "act"); }
 function undoDone() {
   const u = ui.undo; if (!u) return; endUndo();
-  if (u.fn) return mutate(u.fn, "Undone"); // phone editor saves carry their own undo
+  if (u.fn) return mutate(u.fn, "Undone");
   return mutate(d => { const i = findItem(d, u.id); if (i && i.status === "done") reopenItem(d, i, u.prev); }, "Undone");
 }
-/* Mark a task done; a repeating task gets its next copy. Returns the message to show. */
 function completeItem(d, i) {
   i.status = "done"; touch(i);
   if (!i.repeat) return "Done";
@@ -151,7 +127,6 @@ function completeItem(d, i) {
   d.items.push(next); delete i.repeat; i.repeatedTo = next.id;
   return "Done · next one " + fmtDay(next.due || next.day);
 }
-/* Reopen a done task; if ticking it created the next repeat and that copy is untouched, remove it again and give the repeat back. */
 function reopenItem(d, i, status = "open") {
   i.status = status; touch(i); delete i.doneOn;
   const n = i.repeatedTo && findItem(d, i.repeatedTo); let removed = false;
@@ -159,7 +134,7 @@ function reopenItem(d, i, status = "open") {
   delete i.repeatedTo; return removed;
 }
 function emptyData() { return { schema: 1, list: CONFIG.listName.toLowerCase(), updated: nowIso(), items: [], notes: [], inbox: [], pins: [] }; }
-function normalize(d) { d.items ??= []; d.notes ??= []; d.inbox ??= []; d.pins ??= []; return d; }   // personal: no "projects" key (the phone page reads this file too)
+function normalize(d) { d.items ??= []; d.notes ??= []; d.inbox ??= []; d.pins ??= []; return d; }
 
 const ICONS = {
   list: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
@@ -209,10 +184,6 @@ const ICONS = {
 };
 const icon = (n, s = 16) => `<svg class="ic" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[n]}</svg>`;
 
-/* ---------- Desktop app bridge ----------
-   In the desktop app (tracker_app.py, opened with "#app"), Python does the file work. These shims look like Chrome's
-   folder handles to the rest of the code. "tracker" = the Task Tracker folder (JSON writes only, no deletes);
-   "claude" = the Claude folder (read-only). Python enforces both limits. */
 const APP_MODE = /(^|[#&])app\b/.test(location.hash) || !!window.pywebview;
 const bridge = () => window.pywebview.api;
 const notFound = () => Object.assign(new Error("Not found"), { name: "NotFoundError" });
@@ -246,7 +217,6 @@ function appDir(area, path) {
     },
     async *entries() { for (const e of await bridge().list_dir(area, path)) yield [e.name, e.kind === "directory" ? appDir(area, join(e.name)) : appFile(area, join(e.name))]; } };
 }
-/* 2026-12-10: title bar in the frame green (tracker_app.tint_titlebar), following light/dark */
 function syncTitlebar() {
   try { const c = getComputedStyle(document.documentElement).getPropertyValue("--frame-c").trim(); if (c && window.pywebview?.api?.titlebar) window.pywebview.api.titlebar(c); } catch {}
 }
@@ -261,21 +231,15 @@ function waitForBridge(ms = 10000) {
   });
 }
 
-/* ---------- Dropbox storage (v0.08, 2026-11-16) ----------
-   When the page is served over http(s) (the hosted phone page), it reads and writes the Dropbox app folder
-   "Apps/Mobile Task Tracker" through Dropbox's API instead of a local folder. Sign-in is OAuth with PKCE
-   (no app secret); the app can only see its own folder. These shims look like Chrome's folder handles,
-   so mutate(), snapshots and the archive work unchanged. A save sends the revision it read; if the file
-   changed on another device meanwhile, Dropbox refuses it and mutate() re-reads and tries again. */
 const DBX_MODE = !APP_MODE && /^https?:$/.test(location.protocol);
-const DBX_KEY = CONFIG.dropboxKey || "d7z8mu1mxlotaqo"; // app key of the Dropbox app "Mobile Task Tracker"; public by design with PKCE
+const DBX_KEY = CONFIG.dropboxKey || "d7z8mu1mxlotaqo";
 const DBX_STORE = "tt-dbx", DBX_PKCE = "tt-dbx-pkce";
 const dbx = { tok: null, error: "" };
 try { dbx.tok = JSON.parse(localStorage.getItem(DBX_STORE) || "null"); } catch {}
 const dbxSave = () => { try { dbx.tok ? localStorage.setItem(DBX_STORE, JSON.stringify(dbx.tok)) : localStorage.removeItem(DBX_STORE); } catch {} };
 const b64url = bytes => btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-const dbxRedirect = () => location.origin + location.pathname.replace(/index\.html$/, ""); // must match a Redirect URI in the App Console exactly
-const dbxArg = o => JSON.stringify(o).replace(/[\u007f-\uffff]/g, c => "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0")); // header must be ASCII
+const dbxRedirect = () => location.origin + location.pathname.replace(/index\.html$/, "");
+const dbxArg = o => JSON.stringify(o).replace(/[\u007f-\uffff]/g, c => "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0"));
 async function dbxSignIn() {
   const verifier = b64url(crypto.getRandomValues(new Uint8Array(48))), state = b64url(crypto.getRandomValues(new Uint8Array(16)));
   const challenge = b64url(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier))));
@@ -288,7 +252,6 @@ async function dbxTokenRequest(params) {
   if (!r.ok) throw Object.assign(new Error(j.error_description || j.error || "Dropbox sign-in failed (" + r.status + ")"), { name: r.status === 400 ? "SignedOut" : "Error" });
   return j;
 }
-/* Back from Dropbox's sign-in page with ?code=...: trade it for tokens, then clean the address bar. */
 async function dbxFinishSignIn() {
   const q = new URLSearchParams(location.search); if (!q.has("code") && !q.has("error")) return;
   history.replaceState(null, "", dbxRedirect() + location.hash);
@@ -309,7 +272,6 @@ async function dbxAccess(force) {
     return dbx.tok.access;
   } catch (e) { if (e.name === "SignedOut") { dbx.tok = null; dbxSave(); own.error = "Dropbox signed this page out. Reload to sign in again."; } throw e; }
 }
-/* One API call. kind "rpc" sends JSON; "down"/"up" use the content host with the argument in a header. 409 = Dropbox's "this path..." errors. */
 async function dbxCall(endpoint, arg, kind = "rpc", body) {
   for (let attempt = 0; ; attempt++) {
     const token = await dbxAccess(attempt > 0);
@@ -336,7 +298,7 @@ function dbxFile(path, meta) {
     async getFile() {
       if (!h.meta || Date.now() - h.at > 1500) { h.meta = await dbxCall("files/get_metadata", { path }); h.at = Date.now(); }
       const m = h.meta;
-      return { size: m.size || 0, lastModified: m.rev, // the revision id stands in for the modified time; poll() only compares for equality
+      return { size: m.size || 0, lastModified: m.rev,
         text: () => dbxCall("files/download", { path: "rev:" + m.rev }, "down"),
         slice: (a, b) => ({ text: async () => (await dbxCall("files/download", { path: "rev:" + m.rev }, "down")).slice(a, b) }) };
     },
@@ -373,7 +335,6 @@ function dbxDir(dir) {
     } };
 }
 
-/* ---------- Folder handles (kept in IndexedDB so you only pick a folder once) ---------- */
 function idb() {
   return new Promise((res, rej) => {
     const r = indexedDB.open(SK("tracker"), 1);
@@ -422,7 +383,7 @@ async function startup() {
     if (dbx.tok?.refresh) { own.dir = dbxDir(""); await loadOwn(); }
     render();
     if (!own.dir) return;
-    setInterval(poll, 20000); // a metadata check, not a download; also on focus and when the page is shown again
+    setInterval(poll, 20000);
     window.addEventListener("focus", poll);
     document.addEventListener("visibilitychange", () => { if (!document.hidden) poll(); });
     upkeep();
@@ -470,7 +431,6 @@ async function connectRo(key, pick) {
     s.needsReconnect = false; await loadRo(s); render();
   } catch (e) { if (e.name !== "AbortError") toast("Couldn't open the folder: " + e.message); }
 }
-/* The Claude folder, read-only: used to show linked files in the side panel and for the Files page. */
 async function connectMdRoot(pick) {
   if (APP_MODE) return;
   try {
@@ -485,8 +445,6 @@ async function connectMdRoot(pick) {
   } catch (e) { if (e.name !== "AbortError") toast("Couldn't open the folder: " + e.message); }
 }
 
-/* Every change re-reads the file first, applies the change to the fresh copy, then writes,
-   so edits made meanwhile (by Claude or the other machine) are not overwritten. */
 function mutate(fn, msg = "Saved") {
   queue = queue.then(async () => {
     if (!own.dir || own.error) { toast("Not saved: the file isn't connected or readable."); return; }
@@ -510,8 +468,6 @@ function mutate(fn, msg = "Saved") {
   });
   return queue;
 }
-/* Work version: personal items (ids "personal:<id>") save to the personal todo.json the same safe way: re-read, change, write.
-   Only the parsed file is changed, so fields this engine doesn't know are kept. No snapshots, archiving or restores there. */
 const srcOf = id => { const s = String(id), k = s.indexOf(":"); return k < 0 ? null : ro.find(x => x.key === s.slice(0, k) && x.writable) || null; };
 function mutateItem(id, fn, msg) { const s = srcOf(id); return s ? mutateSrc(s, fn, msg) : mutate(fn, msg); }
 function mutateSrc(s, fn, msg = "Saved") {
@@ -553,15 +509,11 @@ function softRender() {
 }
 document.addEventListener("focusout", () => setTimeout(() => { if (ui.pendingRender && !typing() && !ui.dragging && !ui.pop) { ui.pendingRender = false; render(); } }, 0));
 
-/* ---------- Side panel documents (Markdown formatted, everything else as code) ---------- */
 async function dirAt(path) {
   let d = mdRoot.dir;
   for (const p of path.split("/").filter(Boolean)) d = await d.getDirectoryHandle(p);
   return d;
 }
-/* ---------- Opening files ----------
-   Markdown and other text files (DOC_EXT) inside the Claude folder open in the app's own viewer. The personal app has no
-   bridge for opening other programs, so anything else just says so. */
 const isAbsPath = p => /^[A-Za-z]:\//.test(p || "") || (p || "").startsWith("/");
 function openFile(path) {
   if (isDoc(path.split("/").pop()) && !isAbsPath(path)) return openDoc(path);
@@ -579,21 +531,17 @@ async function openDoc(path, find = "", line = 0) {
     md.text = f.size > MAX_VIEW_BYTES ? (await f.slice(0, MAX_VIEW_BYTES).text()) : await f.text();
     md.truncated = f.size > MAX_VIEW_BYTES;
     md.state = "ok"; md.changed = new Date(f.lastModified).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
-    md.mtime = f.lastModified; md.crlf = /\r\n/.test(md.text); md.edit = false; md.draft = null; md.conflict = false;   // 2026-12-15: editable viewer
+    md.mtime = f.lastModified; md.crlf = /\r\n/.test(md.text); md.edit = false; md.draft = null; md.conflict = false;
     fx.recent = [path, ...fx.recent.filter(p => p !== path)].slice(0, 12); saveRecent();
   } catch (e) { md.state = "error"; md.error = e.name === "NotFoundError" ? "File not found: " + path : e.message; }
   if (ui.md === md) render();
 }
-/* marked + DOMPurify load async from the CDN; until they arrive (or if offline) Markdown shows as plain text. */
 let libWaits = 0;
 function mdHtml(text) {
   if (window.marked && window.DOMPurify) return DOMPurify.sanitize(marked.parse(text));
   if (libWaits < 40) { libWaits++; setTimeout(() => { if (window.marked && window.DOMPurify && ui.md?.state === "ok") softRender(); else if (ui.md) mdHtml(""); }, 250); }
   return `<pre class="md-raw">${esc(text)}</pre>`;
 }
-/* 2026-12-09 (Barrett): Markdown in task and project notes. Same marked + DOMPurify as the file viewer, with single line
-   breaks kept (breaks: true), typed HTML shown as text (so "<project>" stays visible) and no images (the app stays offline).
-   Until the libraries have loaded, noteBullets() below draws bullets only. */
 const NOTE_PURIFY = { FORBID_TAGS: ["img", "style", "form", "iframe"], FORBID_ATTR: ["style"] };
 let noteRenderer = null, noteWaits = 0;
 function noteHtml(text) {
@@ -605,8 +553,6 @@ function noteHtml(text) {
   if (noteWaits < 40) { noteWaits++; setTimeout(() => { if (window.marked && window.DOMPurify && document.querySelector(".note")) softRender(); }, 250); }
   return noteBullets(text);
 }
-/* Bullets-only fallback (2026-12-09, first version): lines starting with "- ", "* " or "• " become a list; 2 spaces or a tab
-   per level nests them (up to 3 levels). Other lines stay plain text (pre-wrap). */
 function noteBullets(text) {
   const lines = String(text ?? "").split(/\r?\n/), out = [];
   let para = [], depth = 0;
@@ -633,7 +579,6 @@ function resolveRel(base, href) {
   return parts.join("/");
 }
 
-/* ---------- File explorer ---------- */
 async function listDir(path) {
   if (fx.cache.has(path)) return fx.cache.get(path);
   const d = await dirAt(path), out = [];
@@ -686,7 +631,6 @@ function scheduleSearch() {
   if (fx.mode === "contents") { if (q.length < 2) return; searchTimer = setTimeout(() => searchContents(q), 400); }
   else searchTimer = setTimeout(() => searchFiles(q), 250);
 }
-/* Full-text search: reads every doc/script (up to 1 MB each), keeps the text in memory until Refresh. */
 let csToken = 0;
 async function searchContents(q) {
   const token = ++csToken; fx.csearch = { q, results: [], running: true, scanned: 0, total: 0 }; softRender();
@@ -738,7 +682,6 @@ function markText(s, q) {
   if (!q) return esc(s);
   return s.split(new RegExp("(" + reEsc(q) + ")", "gi")).map((part, k) => k % 2 ? `<mark>${esc(part)}</mark>` : esc(part)).join("");
 }
-/* Highlight the search term inside the open document and scroll to the first (or chosen) hit. */
 function highlightDoc() {
   const m = ui.md, body = $(".md-body"); if (!body || !m.find) return;
   const re = new RegExp(reEsc(m.find), "gi"), walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT), nodes = [];
@@ -760,12 +703,10 @@ function highlightDoc() {
   if (!m.scrolled) { target.scrollIntoView({ block: "center" }); m.scrolled = true; }
 }
 
-/* ---------- Upkeep: snapshots and archive ---------- */
 async function readText(dir, name) { const f = await (await dir.getFileHandle(name)).getFile(); return { text: await f.text(), size: f.size, mod: f.lastModified }; }
 async function writeText(dir, name, text) { const fh = await dir.getFileHandle(name, { create: true }); const w = await fh.createWritable(); await w.write(text); await w.close(); }
 async function historyDir() { return own.dir.getDirectoryHandle(HISTORY_DIR, { create: true }); }
 const stamp = () => { const d = new Date(); return today() + "-" + String(d.getHours()).padStart(2, "0") + String(d.getMinutes()).padStart(2, "0"); };
-/* Copies the data file into history/ exactly as it is on disk. Daily: once per day (skipped if today's exists). */
 async function snapshot(suffix = "") {
   const name = `${fileBase()}-${suffix || today()}.json`;
   const hd = await historyDir();
@@ -784,7 +725,6 @@ async function loadArchive() {
 }
 const oldDone = (i, cutoff) => i.status === "done" && !isIdea(i) && i.changed && i.changed < cutoff;
 const oldMsg = (m, cutoff) => m.status === "handled" && (m.replied || m.date) && (m.replied || m.date) < cutoff;
-/* Writes the archive first, then removes the items from the data file, so a failure leaves a duplicate, never a loss. */
 async function archiveOld(days = ARCHIVE_DAYS, quiet = false) {
   if (!own.data || own.error) return 0;
   const cutoff = addDays(today(), -days);
@@ -833,7 +773,6 @@ async function restoreSnapshot(name) {
     toast(`Restored ${name} (${data.items.length} items). Previous state saved as ${saved}`);
   } catch (e) { toast("Restore failed: " + e.message); }
 }
-/* Restore from the archive: add to the data file first, then remove from the archive. */
 async function restoreArchived(kind, id) {
   await loadArchive(); if (arch.error) return toast(arch.error);
   const list = kind === "msg" ? arch.data.inbox : arch.data.items, rec = list.find(x => x.id === id); if (!rec) return;
@@ -844,33 +783,27 @@ async function restoreArchived(kind, id) {
   await writeText(own.dir, archiveName(), JSON.stringify(arch.data, null, 2) + "\n"); render();
 }
 
-/* ---------- Data access ---------- */
 function allItems() {
   const list = (own.data?.items ?? []).map(i => ({ ...i, _ro: false }));
   for (const s of ro) for (const i of (s.data?.items ?? [])) list.push({ ...i, id: s.key + ":" + i.id, _ro: !s.writable, _ext: s.key, _src: s.label });
   return list;
 }
-/* Projects: the personal list has none (no "projects" key, no "project" field). These stay so the shared drawing code
-   (groups, colours) keeps working; they always come back empty. */
 const projects = () => [];
 const findProj = () => null;
 const projOf = () => null;
 const projLabel = p => p ? (p.code ? p.code + " " : "") + p.name : "";
-// 2026-11-21 colorize: each project gets one of ten palette colours (pc0..pc9 in tracker-hybrid.css) by its place in the
-// project list, so a new project (added at the end) never shifts the others. No data field.
 const projTone = p => { const n = p ? projects().indexOf(p) : -1; return n < 0 ? "" : "pc" + (n % 10); };
 const projSq = (p, cls = "") => p && projTone(p) ? `<i class="psq ${projTone(p)} ${cls}" aria-hidden="true"></i>` : "";
 const projSqK = k => projSq(projects().find(p => p.id === k));
 const byCode = (a, b) => ((a.billable === false) - (b.billable === false)) || (!a.code - !b.code) || (a.code || "~").localeCompare(b.code || "~", undefined, { numeric: true }) || a.name.localeCompare(b.name);
-/* Folder names: job number + name, only characters the desktop app accepts, short enough for long Dropbox paths. */
 function projFolderName(code, name) {
   let n = ((code ? code + " " : "") + name).replace(/[^A-Za-z0-9 _.,()&'-]+/g, " ").replace(/\s+/g, " ").trim();
   if (n.length > 48) n = n.slice(0, 48);
   return n.replace(/[ .]+$/, "") || "project";
 }
 const projRel = p => "projects/" + p.folder;
-const filesRel = rel => (CONFIG.trackerRel ? CONFIG.trackerRel + "/" : "") + rel; // a tracker path as seen from the Files root
-const rawId = id => { const s = String(id), k = s.indexOf(":"); return k < 0 ? s : s.slice(k + 1); }; // personal items show as "personal:<id>"
+const filesRel = rel => (CONFIG.trackerRel ? CONFIG.trackerRel + "/" : "") + rel;
+const rawId = id => { const s = String(id), k = s.indexOf(":"); return k < 0 ? s : s.slice(k + 1); };
 const findItem = (d, id) => d.items.find(i => i.id === rawId(id));
 const touch = i => { i.changed = today(); };
 function matchesQ(i) {
@@ -879,34 +812,29 @@ function matchesQ(i) {
   return [i.title, (i.tags || []).join(" "), i.link, ...(i.links || []).flatMap(l => [l.label, l.url]), projLabel(projOf(i)), i._src, ...(i.notes || []).map(n => n.text)].join(" ").toLowerCase().includes(q);
 }
 const tagOk = i => !ui.tags.size || (i.tags || []).some(t => ui.tags.has(t));
-const prioOk = i => !ui.prios.size || ui.prios.has(prioOf(i));   // 2026-12-11 (Barrett): filter to High priority
+const prioOk = i => !ui.prios.size || ui.prios.has(prioOf(i));
 function byPrio(a, b) {
   return PRIOS.indexOf(prioOf(a)) - PRIOS.indexOf(prioOf(b)) || (a.due || "9999").localeCompare(b.due || "9999") || a.title.localeCompare(b.title);
 }
 function sortItems(a, b) {
-  /* Due date = severity order: overdue (oldest first), today, soonest, later, then no due date. Priority doesn't move anything. */
   if (ui.sort === "due") return (a.due || "9999").localeCompare(b.due || "9999") || (a.day || "9999").localeCompare(b.day || "9999") || a.title.localeCompare(b.title);
   if (ui.sort === "day") return (a.day || "9999").localeCompare(b.day || "9999") || (a.due || "9999").localeCompare(b.due || "9999") || a.title.localeCompare(b.title);
   if (ui.sort === "changed") return (b.changed || "").localeCompare(a.changed || "") || a.title.localeCompare(b.title);
-  /* 2026-11-24 batch 3: Table header sorts */
   const byDue = () => (a.due || "9999").localeCompare(b.due || "9999") || a.title.localeCompare(b.title);
   if (ui.sort === "title") return a.title.localeCompare(b.title, undefined, { numeric: true, sensitivity: "base" });
   if (ui.sort === "project") return projSortKey(a).localeCompare(projSortKey(b), undefined, { numeric: true }) || byDue();
   if (ui.sort === "status") return STATUSES.indexOf(a.status) - STATUSES.indexOf(b.status) || byDue();
-  if (ui.sort === "steps") { const f = i => { const c = i.checklist || []; return c.length ? c.filter(x => x.done).length / c.length : 2; }; return f(a) - f(b) || (b.checklist || []).length - (a.checklist || []).length || byDue(); }   // 2026-12-15: share done, no steps last
+  if (ui.sort === "steps") { const f = i => { const c = i.checklist || []; return c.length ? c.filter(x => x.done).length / c.length : 2; }; return f(a) - f(b) || (b.checklist || []).length - (a.checklist || []).length || byDue(); }
   return byPrio(a, b);
 }
 const projSortKey = i => { const p = projOf(i); return i._ext ? "\uffff" + (i._src || "") : p ? (p.code || projLabel(p)) : "\uffff"; };
-/* ui.sortDesc flips the chosen order (set by clicking the same Table header twice). */
-/* 2026-12-16 (Barrett): high priority goes to the top of every subsection on This Week and Tasks, whatever the sort (except a Priority sort, which can still be reversed). */
 const hiFirst = (a, b) => (prioOf(b) === "high") - (prioOf(a) === "high");
 const sortShown = (a, b) => (ui.sort !== "priority" && hiFirst(a, b)) || (ui.sortDesc ? -sortItems(a, b) : sortItems(a, b));
 
-/* ---------- Calendar ranges ---------- */
 function calDays() {
   const a = parseYmd(ui.anchor || today());
   if (ui.cal === "day") return [ymd(a)];
-  if (ui.cal === "3day") return [0, 1, 2].map(k => addDays(ymd(a), k)); // 0.8-dev: starts on the shown day (today by default)
+  if (ui.cal === "3day") return [0, 1, 2].map(k => addDays(ymd(a), k));
   const sundayOf = d => { const m = new Date(d); m.setDate(d.getDate() - d.getDay()); return m; };
   let start, n;
   if (ui.cal === "week") { start = sundayOf(a); n = 7; }
@@ -933,24 +861,23 @@ function calLabel(days) {
   return md(f) + " – " + (f.getMonth() === l.getMonth() ? l.getDate() : md(l)) + ", " + l.getFullYear();
 }
 
-/* ---------- Rendering ---------- */
 function render() {
   const app = $("#app");
   const keep = {}; for (const s of [".main", ".md-body", ".tray", ".sheet", ".ph-view", ".ph-ed-body"]) keep[s] = document.querySelector(s)?.scrollTop || 0;
   document.body.classList.toggle("is-phone", PHONE.matches);
   if (!own.data) { app.className = "app boot"; app.innerHTML = bootScreen(); return; }
-  if (PHONE.matches) {   // phone layout (v0.07), unchanged
+  if (PHONE.matches) {
     app.className = "app phone"; app.innerHTML = phoneHtml();
     for (const s in keep) { const el = document.querySelector(s); if (el) el.scrollTop = keep[s]; }
     if (ph.ed) ph.ed.anim = false;
     return;
   }
-  navTrack();   // 2026-12-10: Back button history
+  navTrack();
   const all = allItems(), tasks = all.filter(i => !notTask(i)), ideas = all.filter(isIdea);
   if (ui.sel && !all.some(i => i.id === ui.sel)) ui.sel = null;
   $("#alltags").innerHTML = [...new Set(all.filter(i => !i._ext).flatMap(i => i.tags || []))].sort().map(t => `<option value="${esc(t)}">`).join("");
   app.className = "app" + (ui.md ? " md-open md-" + ui.mdSize : "") + " tags-" + ui.tagStyle + (ui.compact ? " compact" : "");
-  if (ui.sideW) app.style.setProperty("--side-w", ui.sideW + "px"); else app.style.removeProperty("--side-w");   // 2026-11-24: resizable sidebar
+  if (ui.sideW) app.style.setProperty("--side-w", ui.sideW + "px"); else app.style.removeProperty("--side-w");
   app.innerHTML = sidebar(tasks, ideas)
     + `<div class="win ${ui.sel || ui.view === "today" ? "insp" : ""} ${ui.sel ? "has-sel" : ""} win-${ui.view}${ui.view === "today" && ui.todayW ? " td-split" : ""}"${(st => st ? ` style="${st}"` : "")([ui.view === "today" && ui.todayW ? `--td-plan-w:${ui.todayW}px` : "", ui.view !== "today" && ui.inspW ? `--insp-w:${ui.inspW}px` : ""].filter(Boolean).join(";"))}>${ui.view === "today" ? todayBanner(listPick(tasks)) + `<div class="td-split-h" data-tdsplit title="Drag to resize. Double-click to reset."></div>` : topbar(listPick(tasks), ideas)}<main class="main">${activeFilters()}${banners()}<div class="content view-${ui.view}">${content(tasks, ideas)}</div></main><aside class="pane" aria-label="Details">${ui.sel && ui.view !== "today" ? `<div class="pane-h" data-paneh title="Drag to resize. Double-click to reset."></div>` : ""}${inspector()}</aside></div><div class="side-h" data-sideh title="Drag to resize the sidebar. Double-click to reset."></div>`
     + mdPanel() + (ui.pal ? paletteHtml() : "");
@@ -966,11 +893,8 @@ function render() {
   fitPops();
   tbRO.disconnect(); const tb = document.querySelector(".main > .topbar"); if (tb) tbRO.observe(tb);
 }
-/* 2026-11-24 batch 3: the Table header sticks just under the topbar, whose height changes with the window. */
 const tbRO = new ResizeObserver(es => { for (const e of es) e.target.parentElement?.style.setProperty("--tb-h", e.target.offsetHeight + "px"); });
 const autoSize = t => { t.style.height = "auto"; t.style.height = t.scrollHeight + "px"; };
-/* 2026-11-24 (Barrett): keep pop-ups inside the area that would clip them. + New with the task panel open used to run off
-   the left edge under the sidebar. Slides a pop-up sideways (and narrows it if it has to); a tall one gets a scroll bar. */
 const clipHost = el => { for (let a = el.parentElement; a && a !== document.body; a = a.parentElement) { const st = getComputedStyle(a); if (st.overflowX !== "visible" || st.overflowY !== "visible") return a; } return document.documentElement; };
 function fitPops() {
   for (const p of document.querySelectorAll(".pop")) {
@@ -1014,7 +938,6 @@ function sidebar(tasks, ideas) {
   const d = own.data, t = today();
   const active = tasks.filter(i => i.status !== "done"), shown = listPick(active);
   const nNew = d.inbox.filter(m => m.status !== "handled").length;
-  // 2026-11-21 redesign: no icons; the current page gets a mustard arrow.
   const isOn = v => ui.view === v;
   const nav = (v, label, n, hot, cls = "") => `<button class="nav-item ${cls} ${isOn(v) ? "on" : ""}" data-act="view" data-v="${v}" ${isOn(v) ? `aria-current="page"` : ""}><span class="nav-l">${label}</span>${n ? `<span class="nav-n ${hot ? "hot" : ""}">${n}</span>` : ""}</button>`;
   const tagCounts = {}; for (const i of [...active, ...ideas]) for (const tg of i.tags || []) tagCounts[tg] = (tagCounts[tg] || 0) + 1;
@@ -1039,7 +962,6 @@ function sidebar(tasks, ideas) {
   </aside>`;
 }
 
-/* 2026-11-21 (Barrett): a sidebar group that folds like Projects and Tags. Shut groups show their attention count on the heading. */
 function sideSec(k, name, inner, hot = 0) {
   const shut = ui.collapsed.has("side:" + k);
   return `<button class="side-sec side-toggle ${shut ? "shut" : ""}" data-act="collapse" data-v="side:${k}" aria-expanded="${!shut}">${name}${shut && hot ? `<span class="st-on">${hot} new</span>` : ""}${icon("chevD", 12)}</button>
@@ -1063,13 +985,10 @@ function topbar(tasks, ideas) {
   const titles = { today: "This Week", list: "Tasks", cal: "Calendar", ideas: "Ideas", notes: "Notes", files: "Files", inbox: "For Claude", archive: "Archive", history: "History", done: "Completed" };
   const nFilters = ui.statuses.size + ui.prios.size + ui.tags.size + (ui.showDone ? 1 : 0);
   const withFilter = ["list", "cal", "ideas"].includes(ui.view), withNew = withFilter || ui.view === "today";
-  /* 2026-11-30 (Barrett): a dropdown instead of three buttons, so the Tasks banner fits on one row. */
   const modes = ui.view === "list" ? `<label class="bn-sel" title="Table: compact rows with columns (click a heading to sort, the arrow to see steps). List: each task with all its steps. Board: columns by status."><select id="bn-mode" aria-label="View" autocomplete="off">${[["table", "Table"], ["list", "List"], ["board", "Board"]].map(([m, l]) => `<option value="${m}" ${ui.tasksMode === m ? "selected" : ""}>${l}</option>`).join("")}</select>${icon("chevD", 12)}</label>`
  : "";
-  if (ui.view === "today") return ""; // 2026-11-21 redesign: Today's banner (renderToday) holds the title and these controls
-  /* 2026-11-30 (Barrett): every page gets Today's green banner across the window. The lime line is today's date on every page,
-     same as Today (Barrett: 'Should all show "MON NOV 30" consistently'; the per-page counts were dropped). The longer explanation that used to sit under the title is now its tooltip. */
-  const t = today(), sun = addDays(t, -parseYmd(t).getDay());   // personal: weeks run Sunday to Saturday
+  if (ui.view === "today") return "";
+  const t = today(), sun = addDays(t, -parseYmd(t).getDay());
   const kick = {
     list: `${active.length} active · ${active.filter(i => i.status === "in progress").length} in progress`,
     cal: parseYmd(t).toLocaleDateString("en-US", { weekday: "short", day: "numeric", month: "short" }).replace(/,/g, ""),
@@ -1084,7 +1003,6 @@ function topbar(tasks, ideas) {
     ${tbActions(tasks, ideas, (ui.view === "list" ? daysDrop(tasks) : "") + arrange + modes, withFilter, withNew, nFilters)}</header>`;
 }
 function tbActions(tasks, ideas, modes = "", withFilter = false, withNew = true, nFilters = 0, extra = "") {
-  /* 2026-12-11 (Barrett): search sits just left of New (was after the dropdowns); Filter and extras come before it. */
   return `<div class="tb-actions">${modes}
       ${withFilter ? `<div class="popwrap"><button class="btn ghost ${ui.pop === "filter" ? "active" : ""}" data-act="pop" data-pop="filter">${icon("filter", 14)}<span class="bn-lbl">Filter</span>${nFilters ? `<span class="btn-n">${nFilters}</span>` : ""}</button>${ui.pop === "filter" ? filterPop([...tasks, ...ideas]) : ""}</div>` : ""}
       ${extra}<label class="search">${icon("search", 14)}<input type="search" id="q" placeholder="${ui.view === "files" ? "Find a file…" : "Search…"}" value="${esc(ui.q)}" autocomplete="off"><kbd>/</kbd></label>
@@ -1114,7 +1032,7 @@ function filterPop(items) {
     <div class="pop-foot"><button class="btn ghost" data-act="clear">Clear Filters</button><button class="btn" data-act="pop-close">Done</button></div>
   </div>`;
 }
-const newKindOf = () => "task";   // personal: + New makes a task (an idea on the Ideas page); no menu
+const newKindOf = () => "task";
 function newPop() {
   const nf = ui.nf, idea = ui.view === "ideas", prop = false, rem = false;
   return `<div class="pop pop-new">
@@ -1161,13 +1079,12 @@ function content(tasks, ideas) {
 function groupSection(key, name, color, items, opts = {}) {
   const k = ui.view + ":" + key, shut = ui.collapsed.has(k);
   const head = name ? `<button class="gh" data-act="collapse" data-v="${esc(k)}" aria-expanded="${!shut}"><h2>${esc(name)}</h2><span class="count">${items.length}</span>${opts.hint ? `<span class="hint">${esc(opts.hint)}</span>` : ""}${icon("chevD", 14)}</button>` : "";
-  // 2026-11-21 (Barrett): opts.byProj lists the group's tasks under project names, as on Completed.
   const rows = opts.table ? items.map(tableRow).join("") : opts.byProj ? byProj(items).map(g => `<div class="pg"><div class="pg-h">${projSqK(g.k)}<span class="pg-n">${esc(g.name)}</span><span class="count">${g.its.length}</span></div>${g.its.map(i => renderItem(i, opts)).join("")}</div>`).join("") : items.map(i => renderItem(i, opts)).join("");
   return `<section class="group ${shut ? "shut" : ""} ${opts.byProj ? "by-proj" : ""} ${/-over$/.test(key) ? "g-over" : ""}">${head}${shut ? "" : `<div class="rows">${rows}</div>`}</section>`;
 }
 function renderList(items) {
   const vis = items.filter(i => {
-    if (ui.dueDays.size && ui.view === "list" && !ui.dueDays.has(i.due)) return false;   // 2026-12-02: days picked in the Days dropdown (was one day on the week strip)
+    if (ui.dueDays.size && ui.view === "list" && !ui.dueDays.has(i.due)) return false;
     if (ui.statuses.size) { if (!ui.statuses.has(i.status)) return false; }
     else if (i.status === "done" && !ui.showDone) return false;
     return tagOk(i) && prioOk(i) && matchesQ(i);
@@ -1179,7 +1096,6 @@ function renderList(items) {
   if (!vis.length) return `<div class="empty">${icon("check", 28)}<p>Nothing here. ${items.length ? "Try clearing the filters." : "Press <kbd>n</kbd> to add your first task."}</p></div>`;
   let groups;
   if (ui.group === "due") {
-    /* 2026-11-24 batch 3: by due date. Personal weeks run Sunday to Saturday, like the week strip. */
     const t = today(), tom = addDays(t, 1), wkEnd = weekEndOf(t), nxEnd = addDays(wkEnd, 7);
     const bucket = i => i.status === "done" ? "done" : !i.due ? "none" : i.due < t ? "over" : i.due === t ? "today" : i.due === tom ? "tom" : i.due <= wkEnd ? "week" : i.due <= nxEnd ? "next" : "later";
     groups = [["d-over", "Overdue"], ["d-today", "Due Today"], ["d-tom", "Due Tomorrow"], ["d-week", "Later This Week"], ["d-next", "Next Week"], ["d-later", "Later"], ["d-none", "No Due Date"], ["d-done", "Done"]]
@@ -1188,7 +1104,6 @@ function renderList(items) {
   else if (ui.group === "status") groups = STATUSES.map(s => [s, tc(s), sc(s), vis.filter(i => i.status === s)]);
   else if (ui.group === "priority") groups = PRIOS.map(p => ["p-" + p, cap(p) + " Priority", `var(--p-${p})`, vis.filter(i => prioOf(i) === p)]);
   else if (ui.group === "when") {
-    /* Same buckets as Today: overdue first, then today, the next 7 days, later, undated. */
     const t = today(), horizon = addDays(t, 7);
     const bucket = i => {
       if (i.status === "done") return "done";
@@ -1207,10 +1122,7 @@ function renderList(items) {
   if (ui.tasksMode === "table") return tableView(groups.filter(g => g[3].length));
   return groups.filter(g => g[3].length).map(([k, name, c, g]) => groupSection(k, name, c, g)).join("");
 }
-/* 2026-11-24 batch 3 (Barrett): Table mode. Compact rows with columns, like Details view in Windows Explorer.
-   Rows are a grid of divs, not a <table>, so click-to-open (data-act="sel") and drag work as on List rows.
-   Click a heading to sort by it; click it again to reverse. Narrow windows drop Changed, then Steps and Priority, then Do On. */
-const TCOLS = [["title", "Task"], ["status", "Status"], ["priority", "Priority"], ["day", "Do On"], ["due", "Due"], ["steps", "Steps"]];   // 2026-12-15 (Barrett): no Changed column
+const TCOLS = [["title", "Task"], ["status", "Status"], ["priority", "Priority"], ["day", "Do On"], ["due", "Due"], ["steps", "Steps"]];
 const tDate = d => parseYmd(d).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
 const dueCls = d => { const n = Math.round((parseYmd(d) - parseYmd(today())) / 864e5); return n < 0 ? "d-over" : n === 0 ? "d-today" : n <= 2 ? "d-soon" : n <= 7 ? "d-week" : "d-later"; };
 function tableView(groups) {
@@ -1229,14 +1141,12 @@ function tableRow(i) {
     <span class="tt-c c-steps">${cl.length ? `${cl.filter(c => c.done).length}/${cl.length}` : ""}</span>
     <span class="tt-c c-exp">${cl.length ? `<button class="t-exp ${ui.tExp.has(i.id) ? "open" : ""}" data-act="texp" data-id="${id}" aria-expanded="${ui.tExp.has(i.id)}" title="${ui.tExp.has(i.id) ? "Hide" : "Show"} steps">${icon("chevD", 13)}</button>` : ""}</span></div>${cl.length && ui.tExp.has(i.id) ? stepsBlock(i, "trw-steps") : ""}`;
 }
-/* 2026-12-15 (Barrett): a task's steps under its row (Table arrow, and every task in List view); the box ticks the step. */
 function stepsBlock(i, cls = "") {
   const id = esc(i.id), ro = i._ro || i._ext;
   return `<div class="t-steps ${cls}">${(i.checklist || []).map((c, k) => `<div class="tc-step ${c.done ? "done" : ""}"><button class="cl-box" data-act="cl-toggle" data-id="${id}" data-k="${k}" ${ro ? "disabled" : ""} aria-label="Toggle step">${icon("check", 10)}</button><span class="ts-tx">${stepHtml(c.text)}</span></div>`).join("")}</div>`;
 }
 const bcard = i => `<div class="bcard ${ui.sel === i.id ? "sel" : ""} ${i.status === "done" ? "done" : ""}" id="item-${esc(i.id)}" data-act="sel" data-id="${esc(i.id)}" ${i._ro ? "" : `draggable="true" data-drag="${esc(i.id)}"`}>
   <div class="bt">${hiDot(i)}<span>${esc(i.title)}</span></div>${(c => c ? `<div class="tr-c">${c}</div>` : "")(i.status === "done" ? "" : rowCtx(i).ctx)}<div class="bm">${tagDots(i)}${i._ext ? "" : bcode(i)}${whenHtml(i)}</div></div>`;
-/* 2026-11-21 redesign: Board cards show the project code only (full name on hover), so the code never gets cut off. */
 const bcode = i => { const p = projOf(i); return p && ui.view !== "project" ? `<span class="pcode bc-code" title="${esc(projLabel(p))}">${projSq(p)}${esc(p.code || projLabel(p))}</span>` : ""; };
 
 function dueBadge(i) {
@@ -1259,7 +1169,6 @@ function prioCtl(i) {
   return `<span class="ppill p-${p}" title="Priority"><select data-field="priority" data-id="${esc(i.id)}" autocomplete="off">${PRIOS.map(x => `<option value="${x}" ${x === p ? "selected" : ""}>${cap(x)}${x === "normal" ? "" : ""}</option>`).join("")}</select></span>`;
 }
 
-/* A row carries three things: the check, the title, and one quiet "when". Everything else lives in the inspector. */
 function shortDay(s) {
   const d = parseYmd(s), n = Math.round((d - parseYmd(today())) / 864e5);
   return Math.abs(n) <= 6 ? d.toLocaleDateString("en-US", { weekday: "short" }) : d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
@@ -1268,7 +1177,6 @@ function relDay(s) {
   const n = Math.round((parseYmd(s) - parseYmd(today())) / 864e5);
   return n === 0 ? "today" : n === 1 ? "tomorrow" : n === -1 ? "yesterday" : n > 0 ? `in ${n} days` : `${-n} days ago`;
 }
-/* 0.8-dev: due labels graded by severity: overdue (red), today (amber pill), next 2 days (amber text), this week, later (quiet). */
 function dueWhen(due) {
   const n = Math.round((parseYmd(due) - parseYmd(today())) / 864e5);
   const [cls, label] = n < 0 ? ["d-over", "Overdue · " + shortDay(due)] : n === 0 ? ["d-today", "Due today"] : n === 1 ? ["d-soon", "Due tomorrow"]
@@ -1286,18 +1194,16 @@ function whenHtml(i) {
 }
 const hiDot = i => i.priority === "high" && i.status !== "done" ? `<i class="hi" title="High priority"></i>` : "";
 const tagDots = i => ui.tagStyle === "hide" || !(i.tags || []).length ? "" : `<span class="rtg">${i.tags.slice(0, 3).map(t => `<i style="--h:${hue(t)}" title="#${esc(t)}"></i>`).join("")}</span>`;
-/* 0.8-dev: full project name (code + name). CSS cuts it with "…" but keeps room for the code. Hidden on project pages and the Projects list view. */
 const projChip = i => { const p = projOf(i); return p && ui.view !== "project" && ui.view !== "projects" && ui.view !== "rem" ? `<span class="pcode" title="${esc(projLabel(p))}">${projSq(p)}${esc(projLabel(p))}</span>` : ""; };
 const rowLines = i => { if (isIdea(i)) return ""; const { ctx, nextStep } = rowCtx(i); return (ctx ? `<span class="tr-c">${ctx}</span>` : "") + (nextStep ? `<span class="tr-next">Next: ${esc(nextStep.text)}</span>` : ""); };
 function renderItem(i, opts = {}) {
-  const done = i.status === "done" && !isIdea(i), hasCl = !isIdea(i) && (i.checklist || []).length > 0;   // 2026-12-15: steps behind an arrow
+  const done = i.status === "done" && !isIdea(i), hasCl = !isIdea(i) && (i.checklist || []).length > 0;
   return `<div class="row ${done ? "done" : ""} ${ui.sel === i.id ? "sel" : ""} ${i.priority === "high" && !done ? "prio-hi" : ""}" id="item-${esc(i.id)}" data-act="sel" data-id="${esc(i.id)}" ${i._ro ? "" : `draggable="true" data-drag="${esc(i.id)}"`}>
     <button class="check" data-act="toggle" data-id="${esc(i.id)}" ${i._ro ? "disabled" : ""} aria-label="Mark done">${icon("check", 11)}</button>
     <div class="rt">${hiDot(i)}<span class="rtt">${esc(i.title)}</span>${tagDots(i)}${i._ext ? `<span class="src">${esc(i._src)}</span>` : projChip(i)}${isIdea(i) ? "" : (c => c ? `<span class="tr-c">${c}</span>` : "")(rowCtx(i).ctx)}${hasCl && ui.tExp.has(i.id) ? stepsBlock(i, "row-steps") : ""}</div>
     ${whenHtml(i)}${hasCl ? `<button class="t-exp r-exp ${ui.tExp.has(i.id) ? "open" : ""}" data-act="texp" data-id="${esc(i.id)}" aria-expanded="${ui.tExp.has(i.id)}" title="${ui.tExp.has(i.id) ? "Hide" : "Show"} steps">${icon("chevD", 14)}</button>` : `<span class="r-exp-sp"></span>`}</div>`;
 }
 
-/* 2026-11-20: Project / Status / Priority / Do On / Due / Repeats / Tags, shared by the inspector and the Today card's Details (Barrett). */
 function taskProps(i) {
   const id = esc(i.id), idea = isIdea(i), rem = isRem(i) || isProp(i), ro = i._ro, t = today();
   const prop = (k, v) => `<div class="pk">${k}</div><div class="pv">${v}</div>`;
@@ -1316,7 +1222,6 @@ function taskProps(i) {
     ${prop("Tags", tags || `<span class="faint">None</span>`)}
   </div>`;
 }
-/* 2026-11-24 (Barrett): a step keeps its Shift+Enter line breaks; a line starting with "- " (or "• ") shows as a bullet. */
 function stepHtml(text) {
   const out = []; let ul = [];
   const flush = () => { if (ul.length) { out.push(`<ul class="cl-ul">${ul.join("")}</ul>`); ul = []; } };
@@ -1326,10 +1231,8 @@ function stepHtml(text) {
   }
   flush(); return out.join("");
 }
-/* ---------- Inspector (right pane in the window) ---------- */
 function inspector() {
   const i = ui.sel && allItems().find(x => x.id === ui.sel);
-  // 2026-11-21 (Barrett): on This Week, with no task picked, the pane shows the week strip (built in renderToday).
   if (!i) return ui.view === "today" ? `<div class="sheet td-side">${todaySide}</div>` : "";
   const id = esc(i.id), idea = isIdea(i), rem = isRem(i) || isProp(i), ro = i._ro, cl = i.checklist || [], clDone = cl.filter(c => c.done).length, t = today();
   const props = taskProps(i);
@@ -1340,7 +1243,6 @@ function inspector() {
         ? `<textarea class="cl-edit" data-cledit="${id}" data-k="${k}" rows="1" autocomplete="off" spellcheck="false" aria-label="Edit step">${esc(c.text)}</textarea>`
         : `<div class="cl-t" ${ro ? "" : `data-act="cl-edit" data-id="${id}" data-k="${k}" title="Click to edit"`}>${stepHtml(c.text)}</div>`}${ro ? "" : `<button class="icon-btn sm" data-act="cl-del" data-id="${id}" data-k="${k}" title="Remove step">${icon("x", 12)}</button>`}</div>`; }).join("")}
     ${ro ? "" : `<textarea class="cl-add" data-cladd="${id}" rows="1" placeholder="Add a step, then Enter (Shift+Enter for a new line)" autocomplete="off"></textarea>`}</div></section>`;
-  // Linked file (personal): a path relative to the Claude folder, typed or pasted; Open shows it on the right.
   const link = ro && !i.link ? "" : `<section class="isec ifilesec"><div class="ih">Linked File</div><div class="lnk">${icon(i.link && !isMd(i.link) ? "code" : "book", 15)}
     ${ro ? `<span class="lp">${esc(i.link)}</span>` : `<input data-field="link" data-id="${id}" value="${esc(i.link || "")}" placeholder="Server/to-do/file.md" autocomplete="off" spellcheck="false">`}
     ${i.link ? `<button class="btn small ${ui.md?.path === i.link ? "active" : ""}" data-act="doc" data-path="${esc(i.link)}">Open</button>` : ""}</div></section>`;
@@ -1354,8 +1256,6 @@ function inspector() {
   const ask = ui.ask;
   const composer = ro ? "" : `<div class="icomp"><textarea id="note-${id}" placeholder="${ask ? "Ask Claude about this. It reads it when you say “check the tracker inbox”." : "Add a note (Markdown works). Claude can read these later."}"></textarea>
     <div class="icr"><button class="tog ${ask ? "on" : ""}" data-act="ask-toggle" aria-pressed="${ask}"><span class="sw"></span>For Claude</button><span class="sp"></span><button class="icon-btn sm comp-x" data-act="comp-cancel" title="Clear and close (Esc)" aria-label="Cancel">${icon("x", 14)}</button><button class="btn primary small" data-act="${ask ? "ask-send" : "add-inote"}" data-id="${id}">${ask ? "Send to Claude" : "Add Note"}</button></div></div>`;
-  // 2026-11-21 redesign: chips (due + priority, status) above the title; Mark Done; then Steps on the left and
-  // Linked File, Notes on the right (stacked when the panel is narrow); Details (all fields) at the top.
   const done = i.status === "done", pr = prioOf(i);
   const dueN = i.due ? Math.round((parseYmd(i.due) - parseYmd(t)) / 864e5) : null;
   const dueTxt = i.due && !idea ? (done ? "Due " + shortDay(i.due) : dueN < 0 ? "Overdue · " + shortDay(i.due) : dueN === 0 ? "Due today" : dueN === 1 ? "Due tomorrow" : "Due " + shortDay(i.due)) : "";
@@ -1367,8 +1267,8 @@ function inspector() {
     ro ? `<span class="chip c-st">Read-only</span>` : ""].filter(Boolean).join("");
   const acts = ro ? "" : `<div class="iact">${idea ? "" : `<button class="btn ${done ? "outline" : "primary"} small" data-act="toggle" data-id="${id}">${icon("check", 13)} ${done ? "Reopen" : "Mark Done"}</button>`}</div>`;
   const noteSec = `<section class="isec inotesec"><div class="ih">Notes${evs.length ? `<span class="count">${evs.length}</span>` : ""}</div><div class="activity">${activity}${composer}</div></section>`;
-  const est = ""; // 2026-11-24 (Barrett): Time estimates removed from the interface (est data kept)
-  const detOpen = !ui.collapsed.has("insp:details-shut");   // 2026-11-24 (Barrett): Details sits at the top, under the title; open unless folded
+  const est = "";
+  const detOpen = !ui.collapsed.has("insp:details-shut");
   return `<div class="sheet">
     <div class="itop"><div class="ichips">${chips}</div><span class="sp"></span><button class="btn ghost small" data-act="handoff" data-id="${id}" title="Copy this task as a handoff for Gemini or a new chat">${icon("copy", 13)} Handoff</button><button class="icon-btn" data-act="insp-close" title="Close (Esc)" aria-label="Close">${icon("x", 15)}</button></div>
     <div class="ihead">${ro ? `<h2 class="ititle-ro">${esc(i.title)}</h2>` : `<textarea class="ititle" data-field="title" data-id="${id}" rows="1" spellcheck="false" aria-label="Title">${esc(i.title)}</textarea>`}${acts}</div>
@@ -1394,9 +1294,6 @@ function renderIdeas(ideas) {
     <div class="idea-m">${ui.tagStyle === "hide" ? "" : (i.tags || []).map(t => `<span class="tg" style="--h:${hue(t)}">${esc(t)}</span>`).join("")}${i._ro ? `<span class="src">${esc(i._src)}</span>` : ""}</div></article>`).join("")}</div>`;
 }
 
-/* Calendar: drag cards between the tray and the days. */
-/* Calendar weeks: a task is one bar from Do on to Due when Due is later; otherwise a block on each date it has.
-   Bars are laid out in lanes on a 7-column grid so a Thu→Sat task stretches across the days. */
 function segsFor(i) {
   if (i.day && i.due && i.due > i.day) return [{ a: i.day, b: i.due, kind: "span" }];
   const s = [];
@@ -1417,7 +1314,6 @@ function weekLayout(days, items) {
   for (const sg of segs) { let l = ends.findIndex(e => e < sg.col); if (l < 0) l = ends.push(-1) - 1; ends[l] = sg.col + sg.span - 1; sg.lane = l; }
   return { segs, lanes: ends.length };
 }
-/* o: { cls, max, cellCls(d), head(d, n), bar(item, seg), more(d, n) } */
 function weekRow(days, items, o) {
   const { segs, lanes } = weekLayout(days, items), max = o.max || Infinity, shown = Math.min(lanes, max);
   const covers = c => segs.filter(sg => sg.col <= c && c < sg.col + sg.span);
@@ -1478,9 +1374,8 @@ function renderCal(items) {
         ${list.map(i => mini(i, "big")).join("") || `<div class="drop-empty">Drop here</div>`}</div>`;
     }).join("")}</div>`;
   }
-  return bar + `<div class="cal cal-${ui.cal} no-tray">${grid}</div>`;  // 2026-12-15: Unscheduled column removed (Barrett)
+  return bar + `<div class="cal cal-${ui.cal} no-tray">${grid}</div>`;
 }
-/* 2026-12-15 (Barrett): calendar items use the same colours as the other views: High = light red row, overdue = red pill / red title. */
 const calCls = i => i.status === "done" ? "" : [prioOf(i) === "high" ? "prio-hi" : "", i.due && i.due < today() ? "late" : ""].join(" ");
 function mini(i, where) {
   const ghost = !i.day && i.due, late = i.status !== "done" && i.due && i.due < today();
@@ -1525,7 +1420,6 @@ function renderFiles() {
   </div>` : "";
   return bar + quick + `<div class="fxq-h">${icon("folder", 13)} All Folders</div><div class="fxlist">${fxTree("", 0)}</div>`;
 }
-/* Pinning removed from the UI in 0.5 (Barrett, 2026-11-17): no star buttons, no Pin menu entry, no Pinned section. The data field `pins` stays (empty). */
 const pinBtn = () => "";
 const pinBtnOld = path => { const on = (own.data?.pins || []).includes(path); return `<button class="fx-pin ${on ? "on" : ""}" data-act="pin" data-path="${esc(path)}" title="${on ? "Unpin" : "Pin"}">${icon("star", 14)}</button>`; };
 function fxTree(path, depth) {
@@ -1563,23 +1457,18 @@ function renderArchive() {
       : `<div class="empty">${icon("archive", 28)}<p>No archived tasks${q ? " match" : " yet"}. Done tasks move here ${ARCHIVE_DAYS} days after they were last changed.</p></div>`)
     + (msgs.length ? `<section class="group"><h2 class="group-h"><span class="gtoggle" style="cursor:default">${icon("msg", 14)}Archived inbox messages<span class="count">${msgs.length}</span></span></h2>${msgs.map(m => `<article class="card handled"><div class="card-h"><span class="pill">${esc(m.date)}</span><span class="sp"></span><button class="btn ghost small" data-act="arch-restore" data-kind="msg" data-id="${esc(m.id)}">Restore</button></div><div class="card-text">${esc(m.text)}</div>${m.reply ? `<div class="reply"><b>Claude</b>${esc(m.reply)}</div>` : ""}</article>`).join("")}</section>` : "");
 }
-/* 2026-11-20: Completed page (from the work tracker). Personal (2026-12-19): done tasks by doneDay() (doneOn if present, else the
-   last change), newest first: week (Sun-Sat) > day. The personal format has no doneOn, so the page never writes one. */
-/* 2026-11-21 (Barrett): tasks grouped under project names, sorted by name, No Project and Personal last; order inside a group is kept.
-   Shared by Completed, Today and the Tasks list. estTot adds up the tasks' Time (display only). */
 const projKeyOf = i => { if (i._ext) return { k: "_ext", name: i._src || "Personal", nb: false }; const p = projOf(i); return p ? { k: p.id, name: projLabel(p), nb: p.billable === false } : { k: "_none", name: "No Project", nb: false }; };
 function byProj(its) { const m = new Map(); for (const i of its) { const p = projKeyOf(i); if (!m.has(p.k)) m.set(p.k, { ...p, its: [] }); m.get(p.k).its.push(i); } return [...m.values()].sort((a, b) => (a.k.startsWith("_") - b.k.startsWith("_")) || a.name.localeCompare(b.name)); }
-const estTot = () => ""; // 2026-11-24 (Barrett): planned-time totals removed
+const estTot = () => "";
 function renderDone(items) {
-  const t = today(), monOf = d => addDays(d, -parseYmd(d).getDay()), thisMon = monOf(t), r = ui.doneRange || "all";   // personal: weeks start Sunday
+  const t = today(), monOf = d => addDays(d, -parseYmd(d).getDay()), thisMon = monOf(t), r = ui.doneRange || "all";
   const fmt = (d, o) => parseYmd(d).toLocaleDateString("en-US", o);
   const inRange = d => r === "week" ? d >= thisMon : r === "last" ? d >= addDays(thisMon, -7) && d < thisMon : true;
   const done = items.filter(i => i.status === "done");
   const dated = done.filter(i => doneDay(i) && inRange(doneDay(i))).sort((a, b) => doneDay(b).localeCompare(doneDay(a)) || a.title.localeCompare(b.title));
   const undated = done.filter(i => !doneDay(i));
   const task = i => `<div class="dn-task"><span class="dn-ck">${icon("check", 12)}</span><button class="pr-task" data-act="sel" data-id="${esc(i.id)}" title="Open this task">${esc(i.title)}</button>${(i.checklist || []).length ? `<span class="faint dn-sub">${i.checklist.filter(c => c.done).length}/${i.checklist.length} subtasks</span>` : ""}</div>`;
-  // 2026-11-21 redesign: time totals per day and per project, added up from each task's Time (display only).
-  const tot = () => ""; // 2026-11-24 (Barrett): planned-time totals removed
+  const tot = () => "";
   const projBlock = g => g.k === "_none" ? g.its.map(task).join("") : `<div class="dn-proj"><div class="dn-pn">${projSqK(g.k)}${esc(g.name)}${g.nb ? `<span class="dn-nb">Non-billable</span>` : ""}<span class="count">${g.its.length}</span>${tot(g.its)}</div>${g.its.map(task).join("")}</div>`;
   const bar = `<div class="dn-bar"><div class="seg">${[["week", "This Week"], ["last", "Last Week"], ["all", "All"]].map(([v, l]) => `<button class="${r === v ? "on" : ""}" data-act="done-range" data-v="${v}" aria-pressed="${r === v}">${l}</button>`).join("")}</div><span class="faint">${dated.length} task${dated.length === 1 ? "" : "s"}</span></div>`;
   const weeks = new Map(); for (const i of dated) { const dd = doneDay(i), w = monOf(dd); if (!weeks.has(w)) weeks.set(w, new Map()); const days = weeks.get(w); if (!days.has(dd)) days.set(dd, []); days.get(dd).push(i); }
@@ -1588,7 +1477,7 @@ function renderDone(items) {
   const none = !dated.length ? `<div class="empty">${icon("check", 28)}<p>${r === "week" ? "Nothing marked done yet this week." : r === "last" ? "Nothing marked done last week." : "No completed tasks with a done date."}</p></div>` : "";
   const und = undated.length ? `<section class="dn-week dn-und"><h2 class="dn-wh">Done, Date Not Recorded<span class="faint">${undated.length} · no change date saved</span></h2>
     ${undated.map(task).join("")}</section>` : "";
-  return `<div class="dn-page">${bar}${body}${none}${und}</div>`;   // 2026-11-21 redesign: was "dn", which also picked up the calendar's uppercase day-name rule
+  return `<div class="dn-page">${bar}${body}${none}${und}</div>`;
 }
 function renderHistory() {
   if (hist.list === null) { loadHistory(); return `<div class="fx-msg">Loading snapshots…</div>`; }
@@ -1637,12 +1526,6 @@ function renderInbox(inbox, items) {
     : `<div class="empty">${icon("inbox", 28)}<p>Nothing for Claude yet. Messages you send here, or with “For Claude” on a task, show up in this thread.</p></div>`}`;
 }
 
-/* 2026-12-15 (Barrett): editable .md viewer. Preview (formatted) is the default; Edit shows the plain text in a textarea; Save
-   (or Ctrl+S) writes it back through the bridge (write_md): only .md files in the Work Folder, desktop app only, not for files
-   cut short by the size limit. Save is refused when the file changed on disk since it was opened (mtime check); the edits stay
-   in the box so they can be copied, and Reload drops them. Each save first copies the old text to
-   %LOCALAPPDATA%\WorkTaskTracker\md-backups. Windows line endings are kept. Closing with unsaved edits asks first.
-   Personal v0.09: tracker_app.py has no write_md, so mdCanEdit is false and the viewer stays read-only. */
 const mdDirty = () => !!(ui.md && ui.md.draft != null && ui.md.draft !== ui.md.text);
 const mdCanEdit = (m, file) => APP_MODE && m.state === "ok" && !m.virtual && !m.truncated && isMd(file) && typeof bridge()?.write_md === "function";
 function mdEditBar(m, file) {
@@ -1691,7 +1574,6 @@ function mdPanel() {
     <div class="md-body ${isMd(file) ? "" : "is-code"} ${m.edit ? "editing" : ""}">${body}</div></div></aside>`;
 }
 
-/* Handoff: the task as a standalone Markdown document for Gemini or a fresh chat, copied to the clipboard. */
 async function handoff(id) {
   const i = allItems().find(x => x.id === id); if (!i) return;
   const L = [`# ${i.title}`, "", `- ${isIdea(i) ? "Idea" : "Task"} · status ${i.status} · priority ${i.priority || "normal"}`];
@@ -1719,25 +1601,15 @@ async function handoff(id) {
   toast("Couldn't reach the clipboard here. The handoff is open on the right to copy by hand.");
 }
 
-/* ---------- Today ---------- */
-/* ---------- Today: day planner (0.8-dev, Barrett 2026-11-19) ----------
-   The plan = tasks whose planned day is today (picking a task just sets day = today; nothing new is stored).
-   Left: plan cards that open in place (steps, latest note, add note, files, messages). Right: Suggested tray.
-   Wrap Up: unfinished plan items -> Tomorrow / Next Week / Unplan, plus what got done and which projects were touched. */
 const nextMonday = t => addDays(t, ((8 - parseYmd(t).getDay()) % 7) || 7);
-const nextWorkDay = t => { const w = parseYmd(t).getDay(); return addDays(t, w === 5 ? 3 : w === 6 ? 2 : 1); }; // Fri/Sat -> Monday
-/* 0.8-dev extras (2026-11-20): time estimates, plan load, slip counter, week dots, card drag. */
-const DAY_HOURS = 6;                       // plan load turns amber above this (Claude's pick; change here)
-const EST_OPTS = [15, 30, 60, 120, 240];   // minutes
+const nextWorkDay = t => { const w = parseYmd(t).getDay(); return addDays(t, w === 5 ? 3 : w === 6 ? 2 : 1); };
+const DAY_HOURS = 6;
+const EST_OPTS = [15, 30, 60, 120, 240];
 const fmtEst = m => m < 60 ? m + "m" : (Math.round(m / 30) / 2) + "h";
 const fmtHours = m => (Math.round(m / 30) / 2) + " h";
-const SLIP_MIN = 3;                        // show "moved n×" from this many slips
+const SLIP_MIN = 3;
 const slipBadge = i => (i.slips || 0) >= SLIP_MIN ? `<span class="tc-slip" title="Moved to a later day ${i.slips} times from the Today page. Split it up, or drop it?">moved ${i.slips}×</span>` : "";
-const slip = () => {};   // personal: the "moved N times" count isn't kept (no slips field in todo.json)
-/* mode: "plan" (today's plan), "over" (Overdue section), "next" (Next Day section). Only plan cards can be dragged.
-   2026-11-21 redesign: a plain row (round check, title, project, a line of steps / messages / files / notes, due on the right).
-   Clicking the row opens the task in the panel on the right; the in-place Details were dropped (the panel shows all of it). No time estimate here. */
-/* 2026-11-21 redesign: the counts line (steps, messages, files, notes, slips) and the next open step, shared by Today's rows, the Tasks list, project pages and Board cards. */
+const slip = () => {};
 function rowCtx(i) {
   const done = i.status === "done", cl = i.checklist || [], clDone = cl.filter(c => c.done).length, nextStep = cl.find(c => !c.done);
   const nN = (i.notes || []).length, nM = (i.messages || []).length, nF = (i.files || []).length + (i.link ? 1 : 0);
@@ -1746,8 +1618,8 @@ function rowCtx(i) {
   return { ctx, nextStep: done ? null : nextStep };
 }
 function todayCard(i, mode = "plan") {
-  if (typeof mode !== "string") mode = "plan"; // called from .map(), which passes an index
-  const id = esc(i.id), done = i.status === "done", ro = i._ro, hasCl = (i.checklist || []).length > 0;   // 2026-12-15: steps behind an arrow
+  if (typeof mode !== "string") mode = "plan";
+  const id = esc(i.id), done = i.status === "done", ro = i._ro, hasCl = (i.checklist || []).length > 0;
   const { ctx } = rowCtx(i);
   const projLine = "";
   const right = done ? "" : [i.due ? dueWhen(i.due) : mode === "next" && i.day ? `<span class="when">${esc(shortDay(i.day))}</span>` : "", i.priority === "high" ? `<span class="tr-hi">High</span>` : ""].filter(Boolean).join("");
@@ -1755,44 +1627,31 @@ function todayCard(i, mode = "plan") {
   const toToday = `<button class="btn small" data-act="do-today" data-id="${id}" title="Set Do On to today (shows on the calendar; Today lists tasks by due date)">${icon("plus", 13)} Today</button>`;
   const acts = ro || done ? ""
     : mode === "over" ? toToday
-    : mode === "next" ? ""   // 2026-12-15: day sections are by due date; Do On buttons would not move a row
-    : ""; // 2026-11-30: Today lists tasks by due date only, so changing Do On would not take a row off
+    : mode === "next" ? ""
+    : "";
   return `<article class="trow ${done ? "done" : ""} ${ui.sel === i.id ? "sel" : ""} ${i.priority === "high" && !done ? "hi" : ""}" id="item-${id}" ${canDrag ? `data-tcrow="${id}"` : ""}>
     ${canDrag ? `<span class="tc-grip" draggable="true" data-tcdrag="${id}" title="Drag to reorder">${icon("grip", 12)}</span>` : `<span class="tc-grip-sp"></span>`}<button class="check" data-act="toggle" data-id="${id}" ${ro ? "disabled" : ""} aria-label="Mark done">${icon("check", 11)}</button>
     <button class="tr-main" data-act="sel" data-id="${id}" aria-pressed="${ui.sel === i.id}"><span class="tr-t">${esc(i.title)}</span>${projLine ? `<span class="tr-p">${projLine}</span>` : ""}${ctx ? `<span class="tr-c">${ctx}</span>` : ""}</button>
     <div class="tr-r">${right ? `<div class="tr-due">${right}</div>` : ""}${acts ? `<div class="tc-acts">${acts}</div>` : ""}</div>${hasCl ? `<button class="t-exp r-exp ${ui.tExp.has(i.id) ? "open" : ""}" data-act="texp" data-id="${id}" aria-expanded="${ui.tExp.has(i.id)}" title="${ui.tExp.has(i.id) ? "Hide" : "Show"} steps">${icon("chevD", 14)}</button>` : `<span class="r-exp-sp"></span>`}${hasCl && ui.tExp.has(i.id) ? stepsBlock(i, "tr-steps") : ""}</article>`;
 }
-// 2026-11-21 redesign: the sidebar's Today count is what the Today page lists as still to do: Overdue plus today's plan not yet done.
 function todayLeft(tasks) {
-  // 2026-12-24: the sidebar count = the open tasks This Week lists (same rule as the page: Overdue, Today, Started, the days left).
   return tasks.filter(i => i.status !== "done" && weekSpot(i) && tagOk(i) && matchesQ(i)).length;
 }
-/* 2026-12-15 (Barrett): This Week page helpers. Personal (2026-12-19, Barrett): weeks run Sunday to Saturday; this week's sections go through Saturday. */
 const weekEndOf = t => addDays(t, 6 - parseYmd(t).getDay());
 const dayLabel = d => parseYmd(d).toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric" });
-/* 2026-12-24 (Barrett): Do On places tasks on This Week again, along with Due (replaces the 2026-11-30 due-date-only rule).
-   placeIn = the first of Do On / Due that falls between two days. weekSpot = where a task goes on This Week: "over" (past due),
-   a day from today to Saturday, "started" (Do On has passed, nothing else this week, not past due), or "" (not listed). */
 const placeIn = (i, from, to) => [i.day, i.due].filter(d => d && d >= from && d <= to).sort()[0] || "";
 function weekSpot(i) {
   const t = today();
   if (i.due && i.due < t) return "over";
   return placeIn(i, t, weekEndOf(t)) || (i.day && i.day < t ? "started" : "");
 }
-/* Today's plan: Do On or due today (done ones only if finished today). */
 function todayPlanOf(tasks) {
   const t = today(), ok = i => tagOk(i) && matchesQ(i);
   const byDueT = (a, b) => (a.due || "9999").localeCompare(b.due || "9999") || a.title.localeCompare(b.title);
   const order = ui.planOrder?.d === t ? ui.planOrder.ids : [], pos = i => { const k = order.indexOf(i.id); return k < 0 ? 1e9 : k; };
   const onPlan = i => weekSpot(i) === t && (i.status !== "done" || doneDay(i) === t);
-  return tasks.filter(i => onPlan(i) && ok(i)).sort((a, b) => (a.status === "done") - (b.status === "done") || hiFirst(a, b) || pos(a) - pos(b) || byDueT(a, b));   // 2026-12-16: high first
+  return tasks.filter(i => onPlan(i) && ok(i)).sort((a, b) => (a.status === "done") - (b.status === "done") || hiFirst(a, b) || pos(a) - pos(b) || byDueT(a, b));
 }
-/* 2026-11-21 redesign: Today's banner across the window (date + Today, n of m done, week dots, then the list switch, search, Wrap Up Day, + New). No plan-load hours. */
-/* 2026-11-24 (Barrett): the week strip (Mon to Sun) counts OPEN tasks DUE each day, so a day's number goes down as its tasks are
-   marked done (past days: what's still open = overdue). It was a count of tasks finished each day, with future days blank.
-   Click a day to see just those tasks on the Tasks page; click it again there to clear. Shown on Today and on the Tasks page. */
-/* 2026-12-02 (Barrett): the week strip (M T W T F S S with counts) became the Days dropdown: this week only, tick any
-   number of days; Tasks then shows tasks due on any ticked day. Shown where the strip was (Today and Tasks banners). */
 function daysDrop(tasks) {
   const t = today(), sun = addDays(t, -parseYmd(t).getDay()), on = ui.view === "list" ? ui.dueDays : new Set();
   const days = [...Array(7)].map((_, k) => { const d = addDays(sun, k); return { d, dt: parseYmd(d), n: tasks.filter(i => i.status !== "done" && i.due === d && tagOk(i)).length }; });
@@ -1805,8 +1664,6 @@ function daysDrop(tasks) {
   return `<div class="popwrap"><button class="bn-dd ${picked.length ? "has" : ""} ${ui.pop === "days" ? "open" : ""}" data-act="pop" data-pop="days" title="Open tasks due each day this week. Tick days to see those tasks on Tasks." aria-haspopup="listbox" aria-expanded="${ui.pop === "days"}"><span class="bn-full">${esc(label)}</span><span class="bn-short">${esc(picked.length ? label : "Week")}</span><span class="bn-dd-n">${total}</span>${icon("chevD", 12)}</button>${pop}</div>`;
 }
 function todayBanner(tasks) {
-  /* 2026-12-15 (Barrett): This Week banner: title (This Week / Next Week) with an arrow to flip between the two (never further),
-     Table | List, the Days dropdown, search, + New. No "x of y done", no Compact button. */
   const t = today(), dt0 = parseYmd(t), nxt = ui.wkOff === 1;
   const dateLine = dt0.toLocaleDateString("en-US", { weekday: "short", day: "numeric", month: "short" }).replace(/,/g, "");
   const wkNav = `<button class="nav-back wk-nav" data-act="wk-off" data-v="${nxt ? 0 : 1}" title="${nxt ? "Back to This Week" : "Next Week"}" aria-label="${nxt ? "Back to This Week" : "Show Next Week"}">${icon(nxt ? "chevL" : "chevR", 16)}</button>`;
@@ -1817,23 +1674,19 @@ function todayBanner(tasks) {
 function renderToday(tasks) {
   const t = today();
   const ok = i => tagOk(i) && matchesQ(i);
-  const byDueT = (a, b) => hiFirst(a, b) || (a.due || "9999").localeCompare(b.due || "9999") || a.title.localeCompare(b.title);   // 2026-12-16: high first
+  const byDueT = (a, b) => hiFirst(a, b) || (a.due || "9999").localeCompare(b.due || "9999") || a.title.localeCompare(b.title);
   const plan = todayPlanOf(tasks);
   const doneN = plan.filter(i => i.status === "done").length, left = plan.filter(i => i.status !== "done");
   const nxt = ui.wkOff === 1, end = weekEndOf(t);
   const openAt = k => nxt ? [] : tasks.filter(i => i.status !== "done" && weekSpot(i) === k && ok(i)).sort(byDueT);
-  const overdue = openAt("over"), started = openAt("started");   // this week only
-  /* 2026-12-15 (Barrett): one section per day after today through the week's end (Saturday); Next Week = next Sunday to Saturday,
-     no Overdue, Today or Started. 2026-12-24 (Barrett): by Do On or Due, whichever comes first in the week shown.
-     Done tasks show only if finished today. */
+  const overdue = openAt("over"), started = openAt("started");
   const days = nxt ? [...Array(7)].map((_, k) => addDays(end, k + 1)) : [...Array(Math.max(0, Math.round((parseYmd(end) - parseYmd(t)) / 864e5)))].map((_, k) => addDays(t, k + 1));
   const spot = i => nxt ? placeIn(i, days[0], days[6]) : weekSpot(i);
   const onDate = d => tasks.filter(i => spot(i) === d && (i.status !== "done" || doneDay(i) === t) && ok(i)).sort((a, b) => (a.status === "done") - (b.status === "done") || byDueT(a, b));
-  // Wrap up.
   let wrap = "";
   if (ui.wrap) {
     const finished = tasks.filter(i => i.status === "done" && i.changed === t);
-    const wl = tasks.filter(i => i.day === t && i.status !== "done" && !i._ro && ok(i));   // 2026-11-30: Do On today, unfinished
+    const wl = tasks.filter(i => i.day === t && i.status !== "done" && !i._ro && ok(i));
     wrap = `<section class="td-wrap"><div class="tw-h"><h2>Wrap Up</h2><span class="faint">Tasks you set to do today (Do On) that aren't done: move or unplan them.</span></div>
       ${wl.length ? `<div class="tw-list">${wl.map(i => `<div class="tw-row"><span class="tw-t">${hiDot(i)}${esc(i.title)}</span>${slipBadge(i)}${i.due ? dueWhen(i.due) : ""}
         <div class="seg"><button data-act="plan-move" data-id="${esc(i.id)}" data-v="tomorrow">Tomorrow</button><button data-act="plan-move" data-id="${esc(i.id)}" data-v="nextweek">Next Week</button><button data-act="plan-move" data-id="${esc(i.id)}" data-v="">Unplan</button></div></div>`).join("")}</div>
@@ -1842,13 +1695,12 @@ function renderToday(tasks) {
 </div></section>`;
   }
 
-  // Plan column. 2026-12-15 (Barrett): This Week = Overdue, Today, then each day through Sunday; every section folds and starts open.
   const secHead = (k, name, n, hint, its = []) => {
     const shut = k && ui.collapsed.has("today:sec-" + k);
     const inner = `<span class="td-sn">${name}</span>${hint ? `<span class="td-sh-hint">${hint}</span>` : ""}<span class="sp"></span><span class="count">${n}</span>${estTot(its)}${k ? icon("chevD", 13) : ""}`;
     return k ? `<button class="td-sh ${shut ? "shut" : ""}" data-act="collapse" data-v="today:sec-${k}">${inner}</button>` : `<div class="td-sh">${inner}</div>`;
   };
-  const projRows = (list, mode) => list.map(i => todayCard(i, mode)).join("");   // personal: plain rows (no project groups)
+  const projRows = (list, mode) => list.map(i => todayCard(i, mode)).join("");
   const overSec = overdue.length ? `<section class="td-sec over">${secHead("over", "Overdue", overdue.length, "", overdue)}
     ${ui.collapsed.has("today:sec-over") ? "" : projRows(overdue, "over")}</section>` : "";
   const todaySec = nxt ? "" : `<section class="td-sec today">${secHead("today", "Today", left.length, doneN ? doneN + " done" : "", left)}${ui.collapsed.has("today:sec-today") ? "" : plan.length ? projRows(plan, "plan") : `<div class="faint td-sec-none">Nothing planned or due today.</div>`}</section>`;
@@ -1861,7 +1713,6 @@ function renderToday(tasks) {
     planCol = `<div class="td-plan td-table">${wrap}${tableView(groups.map(([k, n, l]) => [k, n, "", [...l].sort(sortShown)]))}</div>`;
   }
 
-  // Claude replies, inbox banner, and the two-week strip (collapsed by default).
   const replies = own.data.inbox.filter(m => m.status === "handled" && m.reply && !m.seen);
   const waiting = own.data.inbox.filter(m => m.status !== "handled").length;
   const title = id => allItems().find(i => i.id === id)?.title;
@@ -1869,8 +1720,8 @@ function renderToday(tasks) {
     ${replies.map(m => `<div class="note"><span class="av c">C</span><div class="nb"><div class="nw"><b>Claude</b><span>${esc(m.replied || m.date)}</span>${m.about && title(m.about) ? `<span>re: <button class="lk" data-act="sel" data-id="${esc(m.about)}">${esc(title(m.about))}</button></span>` : ""}<span class="sp"></span><button class="btn ghost small" data-act="seen" data-id="${esc(m.id)}">Got it</button></div>
       <p class="q">${esc(m.text)}</p><p>${esc(m.reply)}</p></div></div>`).join("")}</div></section>` : "";
   const wait = waiting ? `<div class="banner soft">${icon("inbox", 15)} ${waiting} message${waiting > 1 ? "s" : ""} waiting for Claude. In Claude Code, say <b>"check the tracker inbox"</b>.</div>` : "";
-  const stripOpen = !ui.collapsed.has("today:strip-shut");   // 2026-11-21: open by default now that it has the pane's width
-  const weekStart = addDays(t, -parseYmd(t).getDay()), weekEnd = addDays(weekStart, 6);   // 2026-11-30 (Barrett): this week only
+  const stripOpen = !ui.collapsed.has("today:strip-shut");
+  const weekStart = addDays(t, -parseYmd(t).getDay()), weekEnd = addDays(weekStart, 6);
   const fmtShort = s => parseYmd(s).toLocaleDateString("en-US", { month: "short", day: "numeric" });
   const live = tasks.filter(i => i.status !== "done" && tagOk(i));
   const strip = `<section class="td-strip ${stripOpen ? "" : "shut"}"><button class="gh" data-act="collapse" data-v="today:strip-shut" aria-expanded="${stripOpen}"><h2>This Week</h2><span class="hint">${esc(fmtShort(weekStart))} – ${esc(fmtShort(weekEnd))}</span>${icon("chevD", 14)}</button>
@@ -1887,13 +1738,8 @@ function renderToday(tasks) {
   todaySide = strip;
   return wait + repl + planCol;
 }
-let todaySide = "";   // the Today pane's content when no task is picked (see inspector)
+let todaySide = "";
 
-/* ---------- Phone layout (v0.07, 2026-11-16): prototype B "Agenda" ----------
-   Up to 640 px wide, render() swaps the sidebar, window and inspector for one column: a header switch
-   (Agenda / Ideas / For Claude), a 7-day load chart, every task in one list by day, and one full-screen
-   editor used both to add and to edit tasks and ideas. Same data and the same mutate(); an edit writes
-   only the fields that changed since the editor opened, and new notes are appended to the fresh copy. */
 const PHONE = matchMedia("(max-width: 640px)");
 PHONE.addEventListener?.("change", () => render());
 const ph = { seg: "agenda", search: false, doneOpen: false, ed: null };
@@ -1934,8 +1780,6 @@ function phSec(key, title, sub, list, o = {}) {
 function phAgenda() {
   const t = today(), tasks = allItems().filter(i => !isIdea(i));
   const live = tasks.filter(i => i.status !== "done" && matchesQ(i));
-  /* 2026-12-24 (Barrett): same rules as This Week on the desktop. Overdue = past due only; otherwise the first of Do On / Due in
-     the next 7 days; otherwise Started if Do On has passed; otherwise Later or No date. */
   const days = [...Array(7)].map((_, n) => addDays(t, n));
   const spot = i => i.due && i.due < t ? "late" : placeIn(i, t, days[6]) || (i.day && i.day < t ? "started" : placeIn(i, t, "9999") ? "later" : "nodate");
   const on = k => live.filter(i => spot(i) === k).sort(byPrio), late = on("late");
@@ -1985,7 +1829,6 @@ function phoneHtml() {
     ${ph.ed ? `<section class="ph-sheet ${ph.ed.anim ? "enter" : ""}" role="dialog" aria-modal="true" aria-label="${esc(phEdTitle())}">${phEditor()}</section>` : ""}`;
 }
 
-/* Editor: one screen for adding and editing. Chip taps change the working copy in place; adding a step, note or tag re-renders. */
 const phEdTitle = () => `${ph.ed.mode === "add" ? "New" : "Edit"} ${isIdea(ph.ed.d) ? "idea" : "task"}`;
 function phChips(f, opts, cur, label) {
   return `<div class="ph-chips" role="group" aria-label="${label}">${opts.map(([v, l, dot]) =>
@@ -2059,7 +1902,7 @@ function phSave() {
     const i = findItem(x, e.id); if (!i) { msg = "Not saved: that item is gone from the file"; return; }
     before = clone(i);
     for (const f of changed) {
-      if (f === "status" && d.status === "done" && i.status !== "done") continue; // handled below so repeats work
+      if (f === "status" && d.status === "done" && i.status !== "done") continue;
       if (d[f] === undefined || ((f === "repeat" || f === "kind") && !d[f])) delete i[f]; else i[f] = clone(d[f]);
     }
     if (changed.includes("kind")) { msg = isIdea(i) ? "Moved to Ideas" : "Moved to Tasks"; if (!isIdea(i) && !i.status) i.status = "open"; }
@@ -2074,7 +1917,6 @@ function phSave() {
   });
 }
 
-/* ---------- Quick jump (Cmd/Ctrl-K) ---------- */
 function openPalette() { ui.pal = { q: "", sel: 0, results: [] }; ui.pop = null; render(); buildIndex(); }
 function paletteResults(q) {
   const ql = q.trim().toLowerCase(), out = [];
@@ -2131,9 +1973,6 @@ function runPalette(k) {
   document.getElementById("item-" + i.id)?.scrollIntoView({ block: "center", behavior: "smooth" });
 }
 
-/* ---------- Events ---------- */
-/* 0.7-dev: a press that starts inside a pop-up (or the Jump-to box) and is released outside it, e.g. selecting text in
-   a title box with a drag, makes the browser fire a click outside. That used to close the pop-up. Ignore such clicks. */
 let downTarget = null;
 function closesPanel(t) {
   if (!t?.closest?.(".win > .main")) return false;
@@ -2144,7 +1983,7 @@ document.addEventListener("mousedown", e => { downTarget = e.target; }, true);
 document.addEventListener("click", e => {
   const startedIn = downTarget?.closest?.(".pop, .pal"); downTarget = null;
   if (startedIn && !startedIn.contains(e.target)) return;
-  const na = e.target.closest(".nmd a[href]");   // 2026-12-09: links in Markdown notes never navigate the app window
+  const na = e.target.closest(".nmd a[href]");
   if (na) {
     e.preventDefault(); const href = na.getAttribute("href") || "";
     if (/^(https?:|mailto:)/i.test(href)) window.open(href, "_blank", "noopener");
@@ -2162,14 +2001,11 @@ document.addEventListener("click", e => {
   const popWas = ui.pop;
   if (ui.pop && !e.target.closest(".pop") && !e.target.closest('[data-act="pop"]')) { ui.pop = null; render(); }
   const el = e.target.closest("[data-act]");
-  /* 2026-11-24 batch 3 (Barrett): with a task open in the panel, a click on empty space in the main column closes it.
-     Not when the click closed a pop-up, ended a text selection, or landed on anything you can click or type in. */
   if (!el && ui.sel && !popWas && closesPanel(e.target)) { ui.sel = null; ui.confirm = null; ui.tagAdd = null; return render(); }
   if (!el) return;
   const act = el.dataset.act, id = el.dataset.id;
   switch (act) {
     case "dbx-signin": return dbxSignIn().catch(err => toast("Couldn't start sign-in: " + err.message));
-    /* Phone layout */
     case "ph-seg": ph.seg = el.dataset.v; render(); { const v = $(".ph-view"); if (v) v.scrollTop = 0; } return;
     case "ph-search": ph.search = !ph.search; if (!ph.search) ui.q = ""; render(); if (ph.search) $("#q")?.focus(); return;
     case "ph-jump": { const s = document.getElementById(el.dataset.v); if (s) s.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" }); else toast("Nothing planned that day"); return; }
@@ -2194,12 +2030,12 @@ document.addEventListener("click", e => {
     case "ed-cancel": ph.ed = null; return render();
     case "ed-save": return phSave();
     case "handoff": return handoff(id);
-    case "sel": if (ui.sel !== id) { ui.sel = id; ui.confirm = null; ui.tagAdd = null; } else if (ui.view === "today" && el.closest(".td-plan")) { ui.sel = null; ui.confirm = null; ui.tagAdd = null; } return render();   // 2026-11-21: clicking the picked Today task again brings the calendar back
+    case "sel": if (ui.sel !== id) { ui.sel = id; ui.confirm = null; ui.tagAdd = null; } else if (ui.view === "today" && el.closest(".td-plan")) { ui.sel = null; ui.confirm = null; ui.tagAdd = null; } return render();
     case "insp-close": ui.sel = null; ui.confirm = null; ui.tagAdd = null; return render();
     case "prio": return mutateItem(id, d => { const i = findItem(d, id); if (i) { i.priority = el.dataset.v; touch(i); } }, "Priority: " + el.dataset.v);
     case "date-clear": { const f = el.dataset.v; return mutateItem(id, d => { const i = findItem(d, id); if (i) { i[f] = ""; touch(i); } }, f === "due" ? "Due date cleared" : "Day cleared"); }
     case "tmode": ui.tasksMode = el.dataset.v; saveUi(); return render();
-    case "arrange": ui.group = el.dataset.v === "status" ? "status" : "due"; ui.sort = "due"; ui.sortDesc = false; saveUi(); return render();   // 2026-11-24 batch 3
+    case "arrange": ui.group = el.dataset.v === "status" ? "status" : "due"; ui.sort = "due"; ui.sortDesc = false; saveUi(); return render();
     case "tsort": { const k = el.dataset.v; if (ui.sort === k) ui.sortDesc = !ui.sortDesc; else { ui.sort = k; ui.sortDesc = false; } saveUi(); return render(); }
     case "compact": ui.compact = !ui.compact; saveUi(); return render();
     case "theme": { const r = document.documentElement; r.dataset.theme = isDark() ? "light" : "dark"; try { localStorage.setItem(SK("theme"), r.dataset.theme); } catch {} syncTitlebar(); return render(); }
@@ -2223,8 +2059,6 @@ document.addEventListener("click", e => {
     case "pop-close": ui.pop = null; return render();
     case "nf-prio": ui.nf.priority = el.dataset.v; return render();
     case "nf-step-del": ui.nf.steps?.splice(+el.dataset.v, 1); render(); return document.querySelector(".nf-stepin")?.focus();
-    /* 2026-12-02 (Barrett): the week strip became a multi-select Days dropdown. Ticking a day on Today goes to Tasks (as the
-       strip did) and keeps the dropdown open, so more days can be ticked. */
     case "due-day": { const v = el.dataset.v;
       if (ui.view !== "list") { ui.dueDays.clear(); ui.view = "list"; ui.q = ""; fx.search = null; saveUi(); }
       toggleSet(ui.dueDays, v); ui.pop = "days"; return render(); }
@@ -2267,8 +2101,8 @@ document.addEventListener("click", e => {
     case "cl-del": ui.clEdit = null; return mutateItem(id, d => { const i = findItem(d, id); if (i?.checklist) { i.checklist.splice(+el.dataset.k, 1); touch(i); } }, "Step removed");
     case "cl-edit": ui.clEdit = { id, k: +el.dataset.k, focus: true }; return render();
     case "texp": toggleSet(ui.tExp, id); return render();
-    case "wk-off": ui.wkOff = +el.dataset.v ? 1 : 0; ui.sel = null; return render();   // 2026-12-15: This Week / Next Week
-    case "wk-mode": ui.wkMode = el.dataset.v === "list" ? "list" : "table"; return render();   // 2026-12-15: table row arrow (steps)
+    case "wk-off": ui.wkOff = +el.dataset.v ? 1 : 0; ui.sel = null; return render();
+    case "wk-mode": ui.wkMode = el.dataset.v === "list" ? "list" : "table"; return render();
     case "plist-toggle": toggleSet(ui.collapsed, "plist:" + el.dataset.v); saveUi(); return render();
     case "seen": return mutate(d => { const m = d.inbox.find(x => x.id === id); if (m) m.seen = true; }, "Cleared from Today");
     case "pal-open": return openPalette();
@@ -2334,7 +2168,7 @@ function addItem() {
   const nf = ui.nf, title = nf.title.trim(); if (!title) { toast("Type a title first"); $(".nf-title")?.focus(); return; }
   const idea = ui.view === "ideas", note = (nf.note || "").trim();
   const item = { id: uid("i"), title, status: !idea && STATUSES.includes(nf.status) && nf.status !== "done" ? nf.status : "open", tags: parseTags(nf.tags), priority: idea ? "normal" : nf.priority, day: idea ? "" : nf.day, due: idea ? "" : nf.due, link: "", notes: note ? [{ date: today(), by: "Barrett", text: note }] : [], added: today(), changed: today() };
-  const steps = idea ? [] : [...(nf.steps || []), (nf.stepDraft || "").trim()].filter(Boolean);   // 2026-11-24 (Barrett): steps typed in the New form
+  const steps = idea ? [] : [...(nf.steps || []), (nf.stepDraft || "").trim()].filter(Boolean);
   if (steps.length) item.checklist = steps.map(text => ({ text, done: false }));
   if (idea) item.kind = "idea";
   else if (nf.repeat) { item.repeat = nf.repeat; if (!item.due && !item.day) item.due = today(); }
@@ -2350,11 +2184,11 @@ function commitTag(el) {
 
 document.addEventListener("change", e => {
   const el = e.target;
-  if (el.id === "bn-mode") { ui.tasksMode = el.value; saveUi(); return render(); }   // 2026-11-30: banner dropdowns
+  if (el.id === "bn-mode") { ui.tasksMode = el.value; saveUi(); return render(); }
   if (el.id === "bn-arrange") { ui.group = el.value === "status" ? "status" : "due"; ui.sort = "due"; ui.sortDesc = false; saveUi(); return render(); }
   if (el.id === "group") { ui.group = el.value; saveUi(); return render(); }
   if (el.id === "sort") { ui.sort = el.value; ui.sortDesc = false; saveUi(); return render(); }
-  if (el.id === "opt-compact") { ui.compact = el.checked; saveUi(); return render(); }   // 2026-11-24 batch 3
+  if (el.id === "opt-compact") { ui.compact = el.checked; saveUi(); return render(); }
   if (el.id === "opt-showdone") { ui.showDone = el.checked; return render(); }
   if (ph.ed && el.dataset.edDate) {
     const f = el.dataset.edDate; ph.ed.d[f] = el.value || "";
@@ -2389,7 +2223,7 @@ document.addEventListener("input", e => {
   if (el.classList.contains("cl-edit")) return autoSize(el);
   if (el.classList.contains("cl-add")) return autoSize(el);
   if (el.classList.contains("nf-stepin")) { ui.nf.stepDraft = el.value; return autoSize(el); }
-  if (el.classList.contains("nf-stepedit")) { ui.nf.steps[+el.dataset.nfstep] = el.value; return autoSize(el); }   // 2026-12-03 (Barrett): New-form steps are editable
+  if (el.classList.contains("nf-stepedit")) { ui.nf.steps[+el.dataset.nfstep] = el.value; return autoSize(el); }
   if (el.classList.contains("ititle")) return autoSize(el);
   if (el.id === "pal-q") { ui.pal.q = el.value; ui.pal.sel = 0; return updatePalette(); }
   if (el.id === "q") {
@@ -2398,7 +2232,6 @@ document.addEventListener("input", e => {
     const q = $("#q"); if (q) { q.focus(); q.setSelectionRange(pos, pos); }
   }
 });
-/* Note boxes: the X button and Esc clear what was typed and leave the box (0.5-dev). */
 function cancelComposer(el) {
   const box = el.closest(".icomp, .composer"); if (!box) return;
   box.querySelectorAll("textarea, input").forEach(f => { f.value = ""; f.blur(); });
@@ -2406,9 +2239,9 @@ function cancelComposer(el) {
 }
 document.addEventListener("keydown", e => {
   const el = e.target, inField = /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName);
-  if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "s" && ui.md?.edit) { e.preventDefault(); return mdSave(); }   // 2026-12-15
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "s" && ui.md?.edit) { e.preventDefault(); return mdSave(); }
   if (e.key === "Tab" && !e.shiftKey && el.classList?.contains("md-edit")) { e.preventDefault(); el.setRangeText("  ", el.selectionStart, el.selectionEnd, "end"); el.dispatchEvent(new Event("input", { bubbles: true })); return; }
-  if (e.altKey && !e.ctrlKey && !e.metaKey && e.key === "ArrowLeft" && !inField && own.data) { e.preventDefault(); return navBack(); }   // 2026-12-10
+  if (e.altKey && !e.ctrlKey && !e.metaKey && e.key === "ArrowLeft" && !inField && own.data) { e.preventDefault(); return navBack(); }
   if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "z" && ui.undo && !inField) { e.preventDefault(); return undoDone(); }
   if (ui.pal && el.id === "pal-q") {
     const n = ui.pal.results?.length || 0;
@@ -2423,7 +2256,6 @@ document.addEventListener("keydown", e => {
     if (e.key === "Enter" && el.dataset?.edText) { e.preventDefault(); const k = el.dataset.edText; return k === "step" ? phAddStep() : k === "note" ? phAddNote() : k === "tag" ? phAddTag() : phSave(); }
     return;
   }
-  /* 0.8-dev: editing a step: Enter saves, Esc cancels (Shift+Enter = new line). The Add-a-step box: Esc clears and leaves it. */
   if (el.classList?.contains("cl-edit")) {
     if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); return commitClEdit(el, true); }
     if (e.key === "Escape") { e.preventDefault(); return commitClEdit(el, false); }
@@ -2447,7 +2279,6 @@ document.addEventListener("keydown", e => {
     return;
   }
   if (el.classList?.contains("ititle") && e.key === "Enter") { e.preventDefault(); return el.blur(); }
-  /* 2026-11-24 (Barrett): the New form's step box. Enter adds the step, Shift+Enter is a new line, Ctrl+Enter adds the task. */
   if (el.classList?.contains("nf-stepedit") && e.key === "Enter") {
     e.preventDefault();
     if (e.ctrlKey || e.metaKey) return addItem();
@@ -2476,7 +2307,6 @@ document.addEventListener("focusout", e => {
   if (e.target.classList?.contains("tag-input") && ui.tagAdd) commitTag(e.target);
   if (e.target.classList?.contains("cl-edit")) commitClEdit(e.target, true);
 });
-/* Save (or drop) an edited step. Guarded so Enter followed by the box losing focus saves only once. Empty text keeps the old text. */
 function commitClEdit(el, save) {
   const id = el.dataset.cledit, k = +el.dataset.k, text = el.value.trim();
   if (!ui.clEdit || ui.clEdit.id !== id || ui.clEdit.k !== k) return;
@@ -2486,7 +2316,6 @@ function commitClEdit(el, save) {
   return mutateItem(id, d => { const i = findItem(d, id); const c = i?.checklist?.[k]; if (c) { c.text = text; touch(i); } }, "Step updated");
 }
 
-/* 0.8-dev: drag a step by its grip to reorder the checklist (within one task). */
 document.addEventListener("dragstart", e => {
   const g = e.target.closest?.("[data-cldrag]"); if (!g) return;
   e.stopPropagation(); ui.cldrag = { id: g.dataset.id, k: +g.dataset.cldrag }; ui.dragging = true;
@@ -2511,10 +2340,9 @@ document.addEventListener("drop", e => {
 });
 document.addEventListener("dragend", () => { if (ui.cldrag) { ui.cldrag = null; ui.dragging = false; clMarks(); if (ui.pendingRender) { ui.pendingRender = false; render(); } } });
 
-/* 0.8-dev extras: drag a Today plan card by its grip to reorder the plan. Order is saved in browser storage (ui.planOrder), for today only. */
 document.addEventListener("dragstart", e => {
   const g = e.target.closest?.("[data-tcdrag]"); if (!g) return;
-  e.stopPropagation(); ui.tcdrag = g.dataset.tcdrag; ui.dragging = true; ui.tcgrp = g.closest(".td-pg");   // 2026-11-21: reorder within one project group
+  e.stopPropagation(); ui.tcdrag = g.dataset.tcdrag; ui.dragging = true; ui.tcgrp = g.closest(".td-pg");
   e.dataTransfer.setData("text/x-card", ui.tcdrag); e.dataTransfer.effectAllowed = "move";
   const card = g.closest(".trow"); if (card) { e.dataTransfer.setDragImage(card, 16, 16); requestAnimationFrame(() => card.classList.add("dragging")); }
 }, true);
@@ -2537,7 +2365,6 @@ document.addEventListener("drop", e => {
 });
 document.addEventListener("dragend", () => { if (ui.tcdrag) { ui.tcdrag = null; ui.dragging = false; tcMarks(); if (ui.pendingRender) { ui.pendingRender = false; render(); } } });
 
-/* Drag and drop (calendar) */
 document.addEventListener("dragstart", e => {
   const c = e.target.closest?.("[data-drag]"); if (!c) return;
   e.dataTransfer.setData("text/plain", c.dataset.drag); e.dataTransfer.effectAllowed = "move";
@@ -2574,8 +2401,6 @@ document.addEventListener("drop", e => {
     !day ? "Unscheduled" : "Planned for " + fmtDay(day) + (len ? ", due " + fmtDay(addDays(day, len)) : ""));
 });
 
-/* 2026-11-24 (Barrett): Today's split between the plan (left) and the calendar / messages pane (right) can be dragged.
-   Width kept in browser storage (ui.todayW, px). Double-click the divider to go back to the default. */
 let tdSplit = null;
 document.addEventListener("pointerdown", e => {
   const h = e.target.closest?.("[data-tdsplit]"); if (!h || e.button !== 0) return;
@@ -2593,8 +2418,6 @@ document.addEventListener("pointermove", e => {
 document.addEventListener("pointerup", () => { if (!tdSplit) return; tdSplit = null; document.body.classList.remove("td-splitting"); saveUi(); });
 document.addEventListener("dblclick", e => { if (!e.target.closest?.("[data-tdsplit]")) return; ui.todayW = null; saveUi(); render(); });
 
-/* 2026-11-24 (Barrett): while dragging a step (or a Today card), holding the pointer near the top or bottom edge of the scrolling
-   panel scrolls it; the closer to the edge, the faster. The browser's own drag scrolling was slow and hard to trigger. */
 let dragScroll = null;
 const scrollParent = el => { for (let a = el?.parentElement; a; a = a.parentElement) { const o = getComputedStyle(a).overflowY; if ((o === "auto" || o === "scroll") && a.scrollHeight > a.clientHeight) return a; } return null; };
 document.addEventListener("dragover", e => {
@@ -2617,8 +2440,6 @@ const endDragScroll = () => { if (dragScroll) { cancelAnimationFrame(dragScroll.
 document.addEventListener("dragend", endDragScroll, true);
 document.addEventListener("drop", endDragScroll, true);
 
-/* 2026-11-24 (Barrett): drag the edge of the sidebar or of the task panel to resize it; double-click the edge to reset.
-   Widths kept in UI settings (ui.sideW, ui.inspW). Today keeps its own split handle. */
 let paneDrag = null;
 document.addEventListener("pointerdown", e => {
   const h = e.target.closest?.("[data-paneh], [data-sideh]"); if (!h || e.button !== 0) return;
@@ -2634,9 +2455,6 @@ document.addEventListener("pointermove", e => {
 document.addEventListener("pointerup", () => { if (!paneDrag) return; document.body.classList.remove("pane-sizing", paneDrag + "-sizing"); paneDrag = null; saveUi(); fitPops(); });
 document.addEventListener("dblclick", e => { const h = e.target.closest?.("[data-paneh], [data-sideh]"); if (!h) return; if (h.hasAttribute("data-sideh")) ui.sideW = null; else ui.inspW = null; saveUi(); render(); });
 
-/* ---------- 2026-12-10: Back button ---------- */
-/* Back: every page change is remembered (last 50, this session only); Back, Alt+Left or the mouse's
-   back button returns to the previous one. Going back doesn't add a new step. */
 const nav = { hist: [], last: null, back: false };
 const navKey = () => ui.view;
 function navTrack() {

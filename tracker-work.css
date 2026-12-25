@@ -1,20 +1,11 @@
-/* Work version additions (2026-11-11): projects, the project page, the Personal list. Loaded after tracker-frame.css; uses its tokens. */
-
-/* Sidebar: project list */
 .side-projs .side-tag { min-width: 0; }
 .side-projs .sp-t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
 .pdot { width: 7px; height: 7px; border-radius: 50%; background: #9fd8bd; flex: none; }
 .pdot.nb { background: rgba(255,255,255,.45); }
-
-/* Top bar: Personal switch */
 .tb-actions .tog { margin-right: 4px; }
-
-/* Rows: project code */
 .pcode { font: 600 11px var(--font-display); color: var(--muted); background: var(--panel2); padding: 1px 6px; border-radius: 5px; white-space: nowrap; flex: none; font-variant-numeric: tabular-nums; }
 .row.sel .pcode { background: var(--panel); }
 .bm .pcode { font-size: 10.5px; }
-
-/* Projects page */
 .pj-h { font: 600 11.5px var(--font-display); letter-spacing: .08em; text-transform: uppercase; color: var(--text2); margin: 4px 2px 10px; display: flex; gap: 8px; align-items: center; }
 .pj-h .count { color: var(--faint); letter-spacing: 0; }
 .projs { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; margin-bottom: 22px; }
@@ -31,8 +22,6 @@
 .pj-m b { font: 700 13px var(--font-display); color: var(--text); margin-right: 3px; }
 .pj-m .att b { color: var(--danger); }
 .pj-m .nd { color: var(--text2); }
-
-/* Project page */
 .pj-head { background: var(--panel); border-radius: var(--radius); box-shadow: var(--shadow); padding: 12px 16px; margin: 0 0 14px; display: flex; flex-direction: column; gap: 10px; }
 .pj-props { grid-template-columns: 70px minmax(0, 1fr); max-width: 640px; }
 .pin { background: transparent; border: 1px solid transparent; border-radius: 6px; padding: 3px 7px; margin-left: -8px; font: inherit; font-size: 13.5px; color: var(--text); width: 160px; }
@@ -44,17 +33,9 @@
 .pj-notes { padding-bottom: 12px; }
 .pj-act { padding: 2px 6px 4px; }
 .pj-act .note { padding-top: 2px; }
-
-/* New project form */
 .pf-l { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
-
-/* Personal page */
 .pr-note { color: var(--muted); font-size: 12.5px; margin: 0 2px 12px; }
-
-/* Long project names in the inspector's select */
 .pv .psel { max-width: 100%; }
-
-/* 0.5-dev: right-click file menu, attached-file lists, note-box X */
 .pop.ctx { position: fixed; right: auto; width: 290px; padding: 8px; gap: 2px; z-index: 300; }
 .ctx-h { display: flex; align-items: center; gap: 8px; padding: 4px 8px 8px; margin-bottom: 4px; font-size: 12px; color: var(--muted); border-bottom: 1px solid var(--line2); min-width: 0; }
 .ctx-h span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -71,11 +52,7 @@
 .ffp { color: var(--faint); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .pj-files .ffiles { padding: 4px 2px 10px; }
 .comp-x { margin-right: 4px; }
-
-/* ---------- Messages page (DEV 2026-11-17): list on the left half, side pane / open message on the right half ---------- */
 :root { --c-slack: #8a5cb8; --c-gmail: #cf5a4c; }
-/* 0.7-dev: on wide screens the pages (capped at 1060px in tracker-frame.css) are centred instead of hugging the left edge.
-   Messages uses the full width, header included. */
 .main > .topbar, .main > .content, .main > .banner, .main > .active-filters { margin-inline: auto; }
 .main > .content.view-messages, .main:has(.view-messages) > .topbar, .main:has(.view-messages) > .banner { max-width: none; }
 .main:has(.view-messages) { padding-bottom: 14px; }
@@ -101,7 +78,6 @@
 .ms-row:hover { background: var(--panel2); }
 .ms-row.picked { background: color-mix(in oklab, var(--accent) 7%, transparent); }
 .ms-row.on { background: var(--accent-soft); border-left-color: var(--accent); }
-/* Select boxes (0.7-dev) */
 .ms-cb { width: 16px; height: 16px; margin-top: 3px; padding: 0; border: 1.5px solid var(--line); border-radius: 4px; background: var(--panel); color: transparent; display: grid; place-items: center; cursor: pointer; }
 .ms-cb:hover { border-color: var(--accent); }
 .ms-cb.on, .ms-cb.some { background: var(--accent); border-color: var(--accent); color: #fff; }
@@ -110,19 +86,16 @@
 .ms-bar .ms-cb { margin-top: 0; }
 .ms-bar-t { font-size: 12.5px; color: var(--muted); margin-right: 4px; }
 .ms-del, .ctx-i.ms-del { color: var(--danger); }
-/* Sender pictures: initials in a coloured circle, with the real picture on top when the feed has one */
 .ms-av { position: relative; width: 30px; height: 30px; border-radius: 50%; overflow: hidden; display: grid; place-items: center; flex: none;
   background: hsl(var(--h) 42% 52%); color: #fff; font: 700 11.5px/1 var(--font-display); letter-spacing: .02em; }
 .ms-av.big { width: 36px; height: 36px; font-size: 13px; }
 .ms-av.bot { background: var(--muted); }
 .ms-av img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-/* Slack formatting in the message view */
 .sk-at, .sk-ch { color: var(--accent); background: var(--accent-soft); border-radius: 4px; padding: 0 3px; font-weight: 500; }
 .sk-a { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; overflow-wrap: anywhere; }
 .mv-body code, .mp-text code { font-family: var(--font-mono, ui-monospace, Consolas, monospace); font-size: .9em; background: var(--panel2); border: 1px solid var(--line2); border-radius: 4px; padding: 0 4px; }
 .sk-pre { font-family: var(--font-mono, ui-monospace, Consolas, monospace); font-size: 12.5px; background: var(--panel2); border: 1px solid var(--line2); border-radius: var(--radius-sm); padding: 8px 10px; margin: 6px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .sk-q { display: inline-block; width: 100%; box-sizing: border-box; border-left: 3px solid var(--line); padding-left: 10px; color: var(--text2, var(--muted)); }
-/* Full thread (2026-11-18) */
 .th-ask { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 16px; padding-top: 12px; border-top: 1px dashed var(--line2); white-space: normal; }
 .th-ask .faint { font-size: 12px; color: var(--faint, var(--muted)); }
 .th-run { margin-top: 16px; white-space: normal; }
@@ -138,8 +111,6 @@
 .gm-html { display: block; width: 100%; min-height: 120px; border: 1px solid var(--line2); border-radius: var(--radius-sm); background: #fff; }
 .gm-html.scroll { height: 70vh; }
 .th-b { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.55; }
-/* Plan usage meter, sidebar bottom left (2026-11-18) */
-/* The sidebar sits on the dark frame, so the meter uses the sidebar's own text colour (currentColor), not panel colours. */
 .usage-wrap { padding: 10px 0 0; margin-top: auto; }
 .usage-wrap + .side-foot { margin-top: 0; }
 .usage { width: 100%; display: grid; gap: 4px; padding: 8px 10px; border: 1px solid color-mix(in oklab, currentColor 18%, transparent); border-radius: var(--radius-sm); background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
@@ -233,18 +204,13 @@
 .imsg-t { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .imsg-d { grid-column: 2; font-size: 12px; color: var(--muted); }
 @media (max-width: 1100px) { .ms-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(200px, 45%) 1fr; } .ms-list { border-right: 0; border-bottom: 1px solid var(--line2); } }
-
-/* ---------- 0.8-dev ---------- */
-/* Project chip: code + name. Shrinks before the title disappears; ~8ch keeps the 5-digit code visible, the rest ends in "…". */
 .rt .rtt { flex: 0 1 auto; min-width: 4ch; }
 .pcode { flex: 0 3 auto; min-width: 8ch; max-width: 45%; overflow: hidden; text-overflow: ellipsis; }
-/* Due labels, most alarming first: overdue > today > tomorrow/2 days > this week > later. */
 .when.due.d-over { color: var(--danger); font-weight: 700; background: var(--danger-soft); padding: 1px 7px; border-radius: 6px; }
 .when.due.d-today { color: var(--warn); font-weight: 650; background: color-mix(in srgb, var(--warn) 16%, transparent); padding: 1px 7px; border-radius: 6px; }
 .when.due.d-soon { color: var(--warn); }
 .when.due.d-week { color: var(--text2); }
 .when.due.d-later { color: var(--muted); font-weight: 400; }
-/* Checklist steps: click to edit, drag the grip to reorder. */
 .cl-grip { cursor: grab; color: var(--faint); opacity: 0; display: inline-flex; align-self: center; flex: none; margin-right: -4px; }
 .cl-row:hover .cl-grip { opacity: 1; }
 .cl-row .cl-t { cursor: text; }
@@ -252,11 +218,9 @@
 .cl-row.drop-before { box-shadow: inset 0 2px 0 var(--accent); }
 .cl-row.drop-after { box-shadow: inset 0 -2px 0 var(--accent); }
 .cl-edit { flex: 1; min-width: 0; min-height: 0; font: inherit; color: var(--text); background: var(--panel); border: 1px solid var(--accent); border-radius: var(--radius-sm); padding: 2px 6px; resize: none; overflow: hidden; line-height: 1.4; }
-/* New-task form: inline new project + first comment. */
 .nf-newproj { display: flex; flex-direction: column; gap: 8px; padding: 8px 0 4px 10px; border-left: 2px solid var(--accent); margin-top: 6px; }
 .nf-note { width: 100%; box-sizing: border-box; margin-top: 8px; font: inherit; font-size: 13px; color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 7px 9px; resize: none; overflow: hidden; min-height: 2.6em; }
 .nf-note:focus { outline: none; border-color: var(--accent); }
-/* Projects page, List view. */
 .plist { background: var(--panel); border-radius: var(--radius); box-shadow: var(--shadow); margin-bottom: 10px; overflow: hidden; }
 .plist-h { display: flex; align-items: center; gap: 8px; padding: 4px 10px 4px 4px; }
 .plist-tg { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; border: 0; background: none; font: inherit; color: var(--text); text-align: left; padding: 8px 6px; cursor: pointer; border-radius: var(--radius-sm); }
@@ -269,8 +233,6 @@
 .pl-next { margin-left: auto; font-size: 12px; color: var(--muted); white-space: nowrap; flex: none; }
 .plist .rows { border-top: 1px solid var(--line2); padding: 2px 6px 4px; }
 .plist-empty { border-top: 1px solid var(--line2); padding: 8px 16px; font-size: 12.5px; color: var(--faint); }
-
-/* ---------- 0.8-dev: Today as a day planner ---------- */
 .td-head { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 28px; margin: 2px 2px 16px; }
 .td-date { display: flex; flex-direction: column; line-height: 1.1; }
 .td-date b { font: var(--display-weight) 30px/1.05 var(--font-display); letter-spacing: var(--display-track); color: var(--text); }
@@ -285,7 +247,6 @@
 .td-plan { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 .td-empty { background: var(--panel); border: 1.5px dashed var(--line); border-radius: var(--radius); padding: 34px 20px; text-align: center; color: var(--muted); }
 .td-empty p { margin: 10px 0 0; line-height: 1.55; }
-/* Plan cards */
 .tcard { background: var(--panel); border-radius: var(--radius); box-shadow: var(--shadow); border-left: 3px solid var(--accent); transition: box-shadow .15s; }
 .tcard.sel { box-shadow: 0 0 0 2px var(--accent-soft), var(--shadow); }
 .tcard.done { border-left-color: var(--good); opacity: .62; }
@@ -320,7 +281,6 @@
 .tc-none { font-size: 12.5px; }
 .tc-msg { display: flex; align-items: center; gap: 7px; width: 100%; border: 0; background: none; padding: 4px 0; font: inherit; font-size: 13px; color: var(--text); text-align: left; cursor: pointer; }
 .tc-msg:hover b { text-decoration: underline; }
-/* Suggested tray */
 .td-side { background: var(--panel2); border-radius: var(--radius); padding: 12px 10px; position: sticky; top: 0; max-height: calc(100vh - 140px); overflow: auto; }
 .sg-top { font: 700 15px var(--font-display); color: var(--text); padding: 0 6px 8px; display: flex; flex-direction: column; }
 .sg-top span { font: 400 12px var(--font); color: var(--muted); margin-top: 2px; }
@@ -340,7 +300,6 @@
 .sg-add { flex: none; padding: 3px 8px; font-size: 12px; opacity: .75; }
 .sg-row:hover .sg-add { opacity: 1; }
 .sg-none { padding: 6px; font-size: 12.5px; }
-/* Wrap up */
 .td-wrap { background: var(--panel); border-radius: var(--radius); box-shadow: 0 0 0 1.5px var(--accent-soft), var(--shadow); padding: 14px 16px 16px; display: grid; gap: 12px; margin-bottom: 6px; }
 .tw-h { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
 .tw-h h2 { margin: 0; font: 700 17px var(--font-display); }
@@ -357,14 +316,10 @@
 .tw-proj span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tw-proj b { font-variant-numeric: tabular-nums; }
 .tw-fine { font-size: 11.5px; margin: 6px 0 0; }
-/* Two-week strip, folded under the planner */
 .td-strip { margin-top: 18px; }
 .td-strip .gh svg { margin-left: 6px; color: var(--faint); transition: transform .18s; align-self: center; }
 .td-strip.shut .gh svg { transform: rotate(-90deg); }
-/* Calendar: 3-day view */
 .wk.wk-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-
-/* ---------- 0.8-dev extras (2026-11-20): estimates, load, week dots, slips, card drag ---------- */
 .td-load { display: flex; flex-direction: column; line-height: 1.15; padding: 4px 12px; border-left: 1px solid var(--line2); }
 .td-load b { font: 700 18px var(--font-display); color: var(--text); font-variant-numeric: tabular-nums; }
 .td-load span { font-size: 12px; color: var(--muted); }
@@ -389,35 +344,27 @@
 .tcard.dragging { opacity: .4; }
 .tcard.drop-before { box-shadow: 0 -3px 0 0 var(--accent), var(--shadow); }
 .tcard.drop-after { box-shadow: 0 3px 0 0 var(--accent), var(--shadow); }
-
-/* ---------- 0.8-dev (2026-11-20): add messages to an existing task ---------- */
 .pop.ms-taskpop { display: flex; flex-direction: column; gap: 10px; }
 .ms-bar .popwrap .pop.ms-taskpop { left: 0; right: auto; }
 .ms-taskpop .pop-h { font: 600 14px var(--font-display); color: var(--text); }
 .ms-taskpop select { width: 100%; }
 .ms-tp-hint { margin: -4px 0 0; font-size: 12px; }
 .ms-taskpop .pop-foot { display: flex; justify-content: flex-end; gap: 8px; }
-
-/* ---------- Today: Overdue (top) and Next Day (bottom) sections (2026-11-20) ---------- */
 .td-sec { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 .td-sec + .td-sec { margin-top: 8px; }
 .td-sh { display: flex; align-items: center; gap: 8px; width: 100%; border: 0; background: none; padding: 4px 6px; font: 700 17px var(--font-display); letter-spacing: .04em; text-transform: uppercase; color: var(--text2); border-radius: var(--radius-sm); text-align: left; }
 button.td-sh { cursor: pointer; }
 button.td-sh:hover { background: var(--danger-soft, rgba(0,0,0,.04)); background: color-mix(in srgb, var(--text2) 8%, transparent); }
-.td-sh .count { color: var(--faint); letter-spacing: 0; font-size: 13px; font-weight: 600; } /* headings 17px (2026-11-20, Barrett: larger) */
+.td-sh .count { color: var(--faint); letter-spacing: 0; font-size: 13px; font-weight: 600; } 
 .td-sh-hint { font: 400 12px var(--font); letter-spacing: 0; text-transform: none; color: var(--muted); }
 .td-sh.shut svg { transform: rotate(-90deg); }
 .td-sec.over > .td-sh > span:first-child { color: var(--danger); }
 .td-sec-none { padding: 4px 8px 2px; }
-
-/* Today: New Messages panel replaces Suggested; Slack and Gmail in separate boxes (2026-11-20) */
 .td-grid.solo { grid-template-columns: minmax(0, 1fr); }
 .sg-g.msg-src { border: 1px solid var(--line); border-left: 3px solid var(--muted); border-radius: var(--radius-sm); padding: 4px 6px 6px; margin-top: 10px; }
 .sg-g.msg-src.slack { border-left-color: var(--c-slack); } .sg-g.msg-src.gmail { border-left-color: var(--c-gmail); }
 .sg-g.msg-src .sg-h .ms-dot { width: 9px; height: 9px; }
 .sg-g.msg-src.shut { padding-bottom: 4px; }
-
-/* 2026-11-20: messages already on a task (amber, the complement of the slate-blue accent); project rollup; bigger project task titles */
 :root { --linked: #b07d0c; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --linked: #e2b450; } }
 :root[data-theme="dark"] { --linked: #e2b450; }
@@ -434,8 +381,6 @@ button.td-sh:hover { background: var(--danger-soft, rgba(0,0,0,.04)); background
 .pr-task:hover { color: var(--accent); text-decoration: underline; }
 .pr-grp .tc-step { padding-left: 4px; }
 .pr-none { font-size: 12.5px; padding: 2px 0; }
-
-/* 2026-11-20: Gmail starred / Slack saved marks (gold star; the amber row tint stays reserved for "on a task") */
 :root { --star: #c99a06; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --star: #f2c94c; } }
 :root[data-theme="dark"] { --star: #f2c94c; }
@@ -444,16 +389,10 @@ button.td-sh:hover { background: var(--danger-soft, rgba(0,0,0,.04)); background
 .sg-star { display: inline-flex; margin-right: 5px; vertical-align: -1px; }
 .sg-fbar { display: flex; justify-content: flex-end; padding: 0 2px 2px; }
 .sg-fbar .tog { font-size: 11.5px; }
-
-/* 2026-11-20: Today card Details folds the card open; the side panel is behind Open full task */
 .tc-foot { display: flex; justify-content: flex-end; padding-top: 2px; }
-
-/* 2026-11-20: task files: paste box; the file name is a link that shows the file in its folder */
 .f-add { width: 100%; margin-top: 4px; padding: 5px 8px; border: 1px dashed var(--line); border-radius: var(--radius-sm); background: transparent; color: inherit; font: inherit; font-size: 12.5px; }
 .f-add:focus { outline: none; border-style: solid; border-color: var(--accent); }
 .ffile.rv .ffn { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }
-
-/* 2026-11-20: Completed page (timesheet view): week > day > project */
 .dn { max-width: 860px; }
 .dn-bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
 .dn-week { margin-bottom: 26px; }
@@ -473,17 +412,9 @@ button.td-sh:hover { background: var(--danger-soft, rgba(0,0,0,.04)); background
 .dn-sub { font-size: 11.5px; }
 .dn-set { margin-left: auto; font: inherit; font-size: 12px; padding: 2px 6px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: transparent; color: inherit; }
 .dn-und .dn-wh { border-bottom-style: dashed; }
-
-/* 2026-11-20: task settings inside the Today card's Details */
 .tc-props .props { max-width: 560px; }
-
-/* 2026-11-20: title box in the Today card's Settings (same save as the side panel: Enter or click away) */
 .tc-props .props + .props { margin-top: 6px; }
 .ititle.tc-title { font: 500 13.5px/1.35 var(--font-body, inherit); letter-spacing: 0; margin: 0; padding: 3px 7px; width: 100%; background: var(--panel2); border-radius: 6px; resize: none; }
-
-/* 2026-11-20: project files: paste box; rollup splits project files / files from tasks */
 .pj-fadd { padding: 0 2px 10px; }
 .pr-fsub { font-size: 11.5px; color: var(--muted); margin: 6px 0 2px; }
-
-/* 2026-11-24: "Add as New Task…" form on the Messages selection bar opens to the right, like Add to Task */
 .ms-bar .popwrap .pop.pop-new { left: 0; right: auto; }
