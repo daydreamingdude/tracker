@@ -1,6 +1,8 @@
-.app.phone { --gl: max(14px, env(safe-area-inset-left, 0px)); --gr: max(14px, env(safe-area-inset-right, 0px)); --tabs: calc(58px + env(safe-area-inset-bottom, 0px));
-  display: flex; flex-direction: column; height: 100vh; height: 100dvh; padding: 0; overflow: hidden; background: var(--frame-c); }
+.app.phone { --gl: max(14px, env(safe-area-inset-left, 0px)); --gr: max(14px, env(safe-area-inset-right, 0px)); --safe-b: max(0px, calc(env(safe-area-inset-bottom, 0px) - 12px)); --tabs: calc(56px + var(--safe-b));
+  display: flex; flex-direction: column; height: 100vh; height: var(--app-h, 100dvh); contain: layout; padding: 0; overflow: hidden; background: var(--frame-c); }
 body.is-phone { overflow: hidden; }
+html.ph-full, html.ph-full body.is-phone { height: var(--app-h); }
+.app.phone .tc-acts { display: none; }   
 .app.phone button, .app.phone .row, .app.phone .trow { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
 .app.phone .win, .app.phone .win.win-today { flex: 1; min-height: 0; display: flex; flex-direction: column; margin: 0; background: none; }
 .app.phone .win > .main { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: block; background: var(--win); border: 0;
@@ -56,7 +58,7 @@ body.is-phone { overflow: hidden; }
 .app.phone .calbar .cal-label { order: 1; flex: 1; font-size: 18px; } .app.phone .calnav { order: 2; }
 .app.phone .calnav .btn, .app.phone .calnav .icon-btn { min-width: 42px; height: 40px; }
 .app.phone .mhead { display: block; text-align: center; padding-inline: 0; }
-.ph-tabs { flex: none; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); height: var(--tabs); box-sizing: border-box; padding: 4px var(--gr) env(safe-area-inset-bottom, 0px) var(--gl); background: var(--frame-c); color: var(--on-frame-2); }
+.ph-tabs { flex: none; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); height: var(--tabs); box-sizing: border-box; padding: 4px var(--gr) var(--safe-b) var(--gl); background: var(--frame-c); color: var(--on-frame-2); }
 .ph-tabs button { position: relative; border: 0; background: none; color: inherit; font: 600 11.5px/1 var(--font); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 0; }
 .ph-tabs .pt-i { display: grid; place-items: center; width: 54px; height: 28px; border-radius: 14px; }
 .ph-tabs .on { color: var(--on-frame); } .ph-tabs .on .pt-i { background: var(--frame-on); color: var(--lime); }

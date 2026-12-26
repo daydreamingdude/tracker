@@ -1802,6 +1802,12 @@ let todaySide = "";
 
 const PHONE = matchMedia("(max-width: 640px)");
 PHONE.addEventListener?.("change", () => render());
+function phoneHeight() {
+  const r = document.documentElement, full = navigator.standalone === true && innerWidth === screen.width && screen.height > screen.width;
+  r.classList.toggle("ph-full", full);
+  if (full) r.style.setProperty("--app-h", screen.height + "px"); else r.style.removeProperty("--app-h");
+}
+phoneHeight(); window.addEventListener("resize", phoneHeight);
 const PH_PAGES = [["today", "This Week", "sun"], ["list", "Tasks", "list"], ["projects", "Projects", "folder"], ["cal", "Calendar", "calendar"]];
 const phoneTabs = (tasks, ideas) => { const n = { today: todayLeft(listPick(tasks)), list: listPick(tasks).filter(i => i.status !== "done").length, projects: ideas.filter(i => i.status !== "done").length };
   return `<nav class="ph-tabs" aria-label="Main pages">${PH_PAGES.map(([v, l, ic]) => `<button data-act="view" data-v="${v}" ${ui.view === v ? `class="on" aria-current="page"` : ""}><span class="pt-i">${icon(ic, 22)}</span><span>${l}</span>${n[v] ? `<b aria-label="${n[v]} open">${n[v]}</b>` : ""}</button>`).join("")}</nav>`; };
