@@ -1,8 +1,8 @@
 const CONFIG = Object.assign({ ownFile: "todo.json", listName: "Personal", version: "", readOnlySources: [], storeKey: "tt", trackerRel: "" }, window.TRACKER_CONFIG || {});
 const SK = k => CONFIG.storeKey + "-" + k;
 
-const STATUSES = ["in progress", "open", "waiting", "on hold", "done"];
-const STATUS_VAR = { "open": "--s-open", "in progress": "--s-progress", "waiting": "--s-waiting", "on hold": "--s-hold", "done": "--s-done" };
+const STATUSES = ["in progress", "open", "on hold", "done"];
+const STATUS_VAR = { "open": "--s-open", "in progress": "--s-progress", "on hold": "--s-hold", "done": "--s-done" };
 const PRIOS = ["high", "normal"];
 const prioOf = i => i?.priority === "high" ? "high" : "normal";
 const POLL_MS = 4000;
@@ -15,7 +15,7 @@ const own = { dir: null, data: null, mod: 0, needsReconnect: false, missing: fal
 const ro = CONFIG.readOnlySources.map(s => ({ ...s, dir: null, data: null, needsReconnect: false, error: "" }));
 const mdRoot = { dir: null, needsReconnect: false };
 const ui = {
-  view: "today", q: "", pal: null, clFocus: null, dueDays: new Set() , statuses: new Set(), prios: new Set() , tags: new Set(), showDone: false, group: "status", sort: "due", projMode: "cards", wrap: false, planOrder: null, tcdrag: null, clEdit: null, cldrag: null, 
+  view: "today", q: "", pal: null, clFocus: null, dueDays: new Set() , statuses: new Set(), prios: new Set() , tags: new Set(), group: "status", sort: "due", projMode: "list", wrap: false, planOrder: null, tcdrag: null, clEdit: null, cldrag: null, 
   open: new Set(), confirm: null, pendingRender: false, tagAdd: null, askAbout: null, dragging: false,
   pop: null, nf: { title: "", tags: "", priority: "normal", day: "", due: "", repeat: "" },
   cal: "week", anchor: null, md: null, mdSize: "normal", tagStyle: "color", collapsed: new Set(),
@@ -24,7 +24,7 @@ const ui = {
 };
 try {
   const s = JSON.parse(localStorage.getItem(SK("ui")) || "{}");
-  for (const k of ["view", "cal", "mdSize", "tagStyle", "tasksMode", "group", "sort"]) if (s[k]) ui[k] = s[k];
+  for (const k of ["view", "cal", "mdSize", "tasksMode", "group", "sort"]) if (s[k]) ui[k] = s[k];
   ui.view = "today";
   if (Array.isArray(s.collapsed)) ui.collapsed = new Set(s.collapsed);
   ui.tagsOpen = s.tagsOpen === true;
@@ -32,14 +32,16 @@ try {
   if (Number.isFinite(s.todayW)) ui.todayW = s.todayW;
   if (Number.isFinite(s.inspW)) ui.inspW = s.inspW;
   if (Number.isFinite(s.sideW)) ui.sideW = s.sideW;
-  if (s.compact === true) ui.compact = true;
   if (s.sortDesc === true) ui.sortDesc = true;
   if (!["list", "table", "board"].includes(ui.tasksMode)) ui.tasksMode = "list";
 } catch {}
 for (const k of ["side:misc"]) ui.collapsed.add(k);
 ui.tagsOpen = false;
 ui.tasksMode = "table";
-if (ui.group === "project") ui.group = "due";
+if (!["due", "status"].includes(ui.group)) ui.group = "due";
+ui.hideProj = false;
+ui.clDraft = {};
+ui.lnkAdd = "";
 for (const k of [...ui.collapsed]) if (/^(list|rem|props|project|projects|personal|plist):/.test(k) || /^today:(sec-|wk-)/.test(k)) ui.collapsed.delete(k);
 ui.wkOff = 0; ui.wkMode = "table";
 ui.tExp = new Set();
@@ -72,11 +74,10 @@ const uid = p => p + "-" + Date.now().toString(36) + Math.random().toString(36).
 const hue = s => { let h = 7; for (const c of s) h = (h * 31 + c.charCodeAt(0)) % 360; return h; };
 const parseTags = s => [...new Set(String(s).split(",").map(t => t.trim().toLowerCase().replace(/^#/, "")).filter(Boolean))];
 const sc = st => `var(${STATUS_VAR[st] || "--s-open"})`;
-const isIdea = i => i.kind === "idea";
+const isProject = i => i.kind === "project" || i.kind === "idea";
 const isRem = i => false;
 const isProp = i => false;
-const notTask = i => isIdea(i);
-const kindWord = i => isIdea(i) ? "Idea" : "Task";
+const kindWord = i => isProject(i) ? "Project" : "Task";
 const doneDay = i => i.doneOn || i.changed || "";
 const ext = name => { const m = /\.([^.]+)$/.exec(name.toLowerCase()); return m ? m[1] : ""; };
 const isMd = name => ["md", "markdown"].includes(ext(name));
@@ -134,7 +135,11 @@ function reopenItem(d, i, status = "open") {
   delete i.repeatedTo; return removed;
 }
 function emptyData() { return { schema: 1, list: CONFIG.listName.toLowerCase(), updated: nowIso(), items: [], notes: [], inbox: [], pins: [] }; }
-function normalize(d) { d.items ??= []; d.notes ??= []; d.inbox ??= []; d.pins ??= []; return d; }
+function normalize(d) {
+  d.items ??= []; d.notes ??= []; d.inbox ??= []; d.pins ??= [];
+  for (const i of d.items) { if (i.kind === "idea") i.kind = "project"; if (i.status === "waiting") i.status = "on hold"; }
+  return d;
+}
 
 const ICONS = {
   list: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
@@ -723,7 +728,7 @@ async function loadArchive() {
   arch.data && (arch.data.items ??= [], arch.data.inbox ??= []);
   arch.loaded = true;
 }
-const oldDone = (i, cutoff) => i.status === "done" && !isIdea(i) && i.changed && i.changed < cutoff;
+const oldDone = (i, cutoff) => i.status === "done" && i.changed && i.changed < cutoff;
 const oldMsg = (m, cutoff) => m.status === "handled" && (m.replied || m.date) && (m.replied || m.date) < cutoff;
 async function archiveOld(days = ARCHIVE_DAYS, quiet = false) {
   if (!own.data || own.error) return 0;
@@ -809,7 +814,7 @@ const touch = i => { i.changed = today(); };
 function matchesQ(i) {
   if (!ui.q) return true;
   const q = ui.q.toLowerCase();
-  return [i.title, (i.tags || []).join(" "), i.link, ...(i.links || []).flatMap(l => [l.label, l.url]), projLabel(projOf(i)), i._src, ...(i.notes || []).map(n => n.text)].join(" ").toLowerCase().includes(q);
+  return [i.title, (i.tags || []).join(" "), i.link, ...(i.moreLinks || []), ...(i.linkedFiles || []), projLabel(projOf(i)), i._src, ...(i.notes || []).map(n => n.text)].join(" ").toLowerCase().includes(q);
 }
 const tagOk = i => !ui.tags.size || (i.tags || []).some(t => ui.tags.has(t));
 const prioOk = i => !ui.prios.size || ui.prios.has(prioOf(i));
@@ -866,20 +871,18 @@ function render() {
   const keep = {}; for (const s of [".main", ".md-body", ".tray", ".sheet", ".ph-view", ".ph-ed-body"]) keep[s] = document.querySelector(s)?.scrollTop || 0;
   document.body.classList.toggle("is-phone", PHONE.matches);
   if (!own.data) { app.className = "app boot"; app.innerHTML = bootScreen(); return; }
-  if (PHONE.matches) {
-    app.className = "app phone"; app.innerHTML = phoneHtml();
-    for (const s in keep) { const el = document.querySelector(s); if (el) el.scrollTop = keep[s]; }
-    if (ph.ed) ph.ed.anim = false;
-    return;
-  }
+  const phone = PHONE.matches;
+  if (phone) { if (!PH_PAGES.some(([v]) => v === ui.view)) ui.view = "today"; if (ui.cal === "week") ui.cal = "3day"; ui.md = null; }
   navTrack();
-  const all = allItems(), tasks = all.filter(i => !notTask(i)), ideas = all.filter(isIdea);
+  const all = allItems(), tasks = all, ideas = all.filter(isProject);
+  if (!ui.sel) { ui.clDraft = {}; ui.lnkAdd = ""; }
   if (ui.sel && !all.some(i => i.id === ui.sel)) ui.sel = null;
   $("#alltags").innerHTML = [...new Set(all.filter(i => !i._ext).flatMap(i => i.tags || []))].sort().map(t => `<option value="${esc(t)}">`).join("");
-  app.className = "app" + (ui.md ? " md-open md-" + ui.mdSize : "") + " tags-" + ui.tagStyle + (ui.compact ? " compact" : "");
+  app.className = "app" + (phone ? " phone" : "") + (ui.md ? " md-open md-" + ui.mdSize : "") + " tags-" + ui.tagStyle + (ui.compact ? " compact" : "");
   if (ui.sideW) app.style.setProperty("--side-w", ui.sideW + "px"); else app.style.removeProperty("--side-w");
-  app.innerHTML = sidebar(tasks, ideas)
-    + `<div class="win ${ui.sel || ui.view === "today" ? "insp" : ""} ${ui.sel ? "has-sel" : ""} win-${ui.view}${ui.view === "today" && ui.todayW ? " td-split" : ""}"${(st => st ? ` style="${st}"` : "")([ui.view === "today" && ui.todayW ? `--td-plan-w:${ui.todayW}px` : "", ui.view !== "today" && ui.inspW ? `--insp-w:${ui.inspW}px` : ""].filter(Boolean).join(";"))}>${ui.view === "today" ? todayBanner(listPick(tasks)) + `<div class="td-split-h" data-tdsplit title="Drag to resize. Double-click to reset."></div>` : topbar(listPick(tasks), ideas)}<main class="main">${activeFilters()}${banners()}<div class="content view-${ui.view}">${content(tasks, ideas)}</div></main><aside class="pane" aria-label="Details">${ui.sel && ui.view !== "today" ? `<div class="pane-h" data-paneh title="Drag to resize. Double-click to reset."></div>` : ""}${inspector()}</aside></div><div class="side-h" data-sideh title="Drag to resize the sidebar. Double-click to reset."></div>`
+  app.innerHTML = (phone ? "" : sidebar(tasks, ideas))
+    + `<div class="win ${ui.sel || ui.view === "today" ? "insp" : ""} ${ui.sel ? "has-sel" : ""} win-${ui.view}${ui.view === "today" && ui.todayW ? " td-split" : ""}"${(st => st ? ` style="${st}"` : "")([ui.view === "today" && ui.todayW ? `--td-plan-w:${ui.todayW}px` : "", ui.view !== "today" && ui.inspW ? `--insp-w:${ui.inspW}px` : ""].filter(Boolean).join(";"))}>${ui.view === "today" ? todayBanner(listPick(tasks)) + `<div class="td-split-h" data-tdsplit title="Drag to resize. Double-click to reset."></div>` : topbar(listPick(tasks), ideas)}<main class="main">${activeFilters()}${banners()}<div class="content view-${ui.view}">${content(tasks, ideas)}</div>${phone && ui.view === "today" ? `<div class="td-side">${todaySide}</div>` : ""}</main><aside class="pane" aria-label="Details">${ui.sel && ui.view !== "today" ? `<div class="pane-h" data-paneh title="Drag to resize. Double-click to reset."></div>` : ""}${phone && !ui.sel ? "" : inspector()}</aside></div><div class="side-h" data-sideh title="Drag to resize the sidebar. Double-click to reset."></div>`
+    + (phone ? phoneTabs(tasks, ideas) : "")
     + mdPanel() + (ui.pal ? paletteHtml() : "");
   for (const s in keep) { const el = document.querySelector(s); if (el) el.scrollTop = keep[s]; }
   document.querySelectorAll(".ititle").forEach(autoSize);
@@ -889,6 +892,7 @@ function render() {
   else if (ui.clFocus) { document.querySelector(`.cl-add[data-cladd="${CSS.escape(ui.clFocus)}"]`)?.focus(); ui.clFocus = null; }
   else if (ui.clEdit?.focus) { const t = document.querySelector(".cl-edit"); if (t) { t.focus(); t.setSelectionRange(t.value.length, t.value.length); } ui.clEdit.focus = false; }
   document.querySelectorAll(".cl-edit").forEach(autoSize);
+  document.querySelectorAll(".cl-add").forEach(t => t.value && autoSize(t));
   document.querySelectorAll(".nf-stepin").forEach(t => t.value && autoSize(t));
   fitPops();
   tbRO.disconnect(); const tb = document.querySelector(".main > .topbar"); if (tb) tbRO.observe(tb);
@@ -917,7 +921,7 @@ function bootScreen() {
   let body;
   if (DBX_MODE && !own.dir) body = `${dbx.error ? `<p class="err">${esc(dbx.error)}</p>` : ""}<p>Sign in with Dropbox to open your tasks. The page can only see its own folder, <b>Apps/Mobile Task Tracker</b>.</p><button class="btn primary" data-act="dbx-signin">Sign in with Dropbox</button>`;
   else if (DBX_MODE && own.missing) body = `<p>Signed in, but there's no <code>${esc(CONFIG.ownFile)}</code> in <b>Apps/Mobile Task Tracker</b>. Check the Dropbox account you signed in with.</p><button class="btn" data-act="retry">Try again</button>`;
-  else if (!own.dir) body = `<p>Pick the <b>Tasks</b> folder in Dropbox (<code>Data Stuff/Claude/Trackers/Tasks</code>). Chrome remembers it; on later visits you may need one click to reconnect.</p><button class="btn primary" data-act="pick">${icon("folder")} Connect folder</button>`;
+  else if (!own.dir) body = `<p>Pick the <b>Mobile Task Tracker</b> folder in Dropbox (<code>Apps/Mobile Task Tracker</code>). Chrome remembers it; on later visits you may need one click to reconnect.</p><button class="btn primary" data-act="pick">${icon("folder")} Connect folder</button>`;
   else if (own.needsReconnect) body = `<p>Chrome needs your OK to use <b>${esc(own.dir.name)}</b> again.</p><button class="btn primary" data-act="reconnect">Reconnect</button> <button class="btn" data-act="pick">Pick a different folder</button>`;
   else if (own.missing) body = `<p>There's no <code>${esc(CONFIG.ownFile)}</code> in <b>${esc(own.dir.name)}</b>. Wrong folder, or start a new list?</p>${APP_MODE ? "" : `<button class="btn" data-act="pick">Pick a different folder</button> `}<button class="btn primary" data-act="create">Create an empty list here</button>`;
   else body = `<p>${esc(own.error || "Loading…")}</p><button class="btn" data-act="retry">Try again</button>`;
@@ -940,24 +944,24 @@ function sidebar(tasks, ideas) {
   const nNew = d.inbox.filter(m => m.status !== "handled").length;
   const isOn = v => ui.view === v;
   const nav = (v, label, n, hot, cls = "") => `<button class="nav-item ${cls} ${isOn(v) ? "on" : ""}" data-act="view" data-v="${v}" ${isOn(v) ? `aria-current="page"` : ""}><span class="nav-l">${label}</span>${n ? `<span class="nav-n ${hot ? "hot" : ""}">${n}</span>` : ""}</button>`;
-  const tagCounts = {}; for (const i of [...active, ...ideas]) for (const tg of i.tags || []) tagCounts[tg] = (tagCounts[tg] || 0) + 1;
+  const tagCounts = {}; for (const i of active) for (const tg of i.tags || []) tagCounts[tg] = (tagCounts[tg] || 0) + 1;
   return `<aside class="side">
     <div class="brand" title="${esc(CONFIG.listName)}${CONFIG.version ? " · v" + esc(CONFIG.version) : ""}"><div class="brand-name">Task Tracker</div><div class="brand-sub">${esc(CONFIG.listName)}${CONFIG.version ? " · v" + esc(CONFIG.version) : ""}</div></div>
     <nav class="nav nav-main" aria-label="Main pages">
       ${nav("today", "This Week", todayLeft(listPick(tasks)), true, "big")}
       ${nav("list", "Tasks", shown.length, false, "big")}
+      ${nav("projects", "Projects", ideas.filter(i => i.status !== "done").length, false, "big")}
       ${nav("cal", "Calendar", 0, false, "big")}
-      ${nav("ideas", "Ideas", ideas.filter(i => i.status !== "done").length, false, "big")}
-      ${nav("notes", "Notes", d.notes.length, false, "big")}
-      ${nav("files", "Files", 0, false, "big")}
-      ${nav("inbox", "For Claude", nNew, true, "big")}
     </nav>
     ${sideSec("misc", "Misc", `
+      ${nav("notes", "Notes", d.notes.length)}
+      ${nav("files", "Files", 0)}
+      ${nav("inbox", "For Claude", nNew, true)}
       ${nav("done", "Completed", 0)}
       ${nav("archive", "Archive", 0)}
       ${nav("history", "History", 0)}
       ${ui.tagStyle === "hide" ? "" : `<button class="nav-item side-tagtog ${ui.tagsOpen ? "" : "shut"}" data-act="tags-toggle" aria-expanded="${ui.tagsOpen}"><span class="nav-l">Tags</span>${!ui.tagsOpen && ui.tags.size ? `<span class="st-on">${ui.tags.size} On</span>` : ""}${icon("chevD", 12)}</button>
-      ${ui.tagsOpen ? `<div class="side-tags">${Object.keys(tagCounts).sort().map(tg => `<button class="side-tag ${ui.tags.has(tg) ? "on" : ""}" data-act="ftag" data-v="${esc(tg)}" style="--h:${hue(tg)}"><span class="tdot"></span>${esc(tg)}<span class="st-n">${tagCounts[tg]}</span></button>`).join("")}</div>` : ""}`}`)}
+      ${ui.tagsOpen ? `<div class="side-tags">${Object.keys(tagCounts).sort().map(tg => `<button class="side-tag ${ui.tags.has(tg) ? "on" : ""}" data-act="ftag" data-v="${esc(tg)}" style="--h:${hue(tg)}"><span class="tdot"></span>${esc(tg)}<span class="st-n">${tagCounts[tg]}</span></button>`).join("")}</div>` : ""}`}`, nNew)}
     <div class="side-foot"><span class="dot ${own.error ? "" : "on"}"></span><span class="sf-t" title="${esc(own.dir?.name || "")}/${esc(CONFIG.ownFile)}${APP_MODE ? " · desktop app" : ""}">${esc(CONFIG.ownFile)} · ${own.error ? "not saving" : "saved"}</span>${APP_MODE ? "" : `<button class="icon-btn" data-act="pick" title="Change folder">${icon("folder", 14)}</button>`}<button class="theme-btn" data-act="theme" title="Switch light and dark">${icon(isDark() ? "sun" : "moon", 13)} Theme</button></div>
   </aside>`;
 }
@@ -974,7 +978,7 @@ function topbar(tasks, ideas) {
     today: "This week's tasks by due date",
     list: `${active.length} active · ${active.filter(i => i.status === "in progress").length} in progress`,
     cal: "Drag tasks onto a day to plan them",
-    ideas: "Things worth keeping that aren't tasks yet",
+    projects: "Bigger things. They also show in Tasks, This Week and the Calendar",
     notes: "Facts, decisions and context Claude can search",
     files: "The Claude folder, read-only: Markdown and scripts",
     inbox: `Say "check the tracker inbox" in Claude Code`,
@@ -982,11 +986,8 @@ function topbar(tasks, ideas) {
     history: "A copy of your list is saved here every day. The page never deletes them.",
     done: `Done tasks by the day they were last changed. They move to the Archive ${ARCHIVE_DAYS} days after that.`
   };
-  const titles = { today: "This Week", list: "Tasks", cal: "Calendar", ideas: "Ideas", notes: "Notes", files: "Files", inbox: "For Claude", archive: "Archive", history: "History", done: "Completed" };
-  const nFilters = ui.statuses.size + ui.prios.size + ui.tags.size + (ui.showDone ? 1 : 0);
-  const withFilter = ["list", "cal", "ideas"].includes(ui.view), withNew = withFilter || ui.view === "today";
-  const modes = ui.view === "list" ? `<label class="bn-sel" title="Table: compact rows with columns (click a heading to sort, the arrow to see steps). List: each task with all its steps. Board: columns by status."><select id="bn-mode" aria-label="View" autocomplete="off">${[["table", "Table"], ["list", "List"], ["board", "Board"]].map(([m, l]) => `<option value="${m}" ${ui.tasksMode === m ? "selected" : ""}>${l}</option>`).join("")}</select>${icon("chevD", 12)}</label>`
- : "";
+  const titles = { today: "This Week", list: "Tasks", cal: "Calendar", projects: "Projects", notes: "Notes", files: "Files", inbox: "For Claude", archive: "Archive", history: "History", done: "Completed" };
+  const withFilter = ["list", "cal", "projects"].includes(ui.view), withNew = withFilter || ui.view === "today";
   if (ui.view === "today") return "";
   const t = today(), sun = addDays(t, -parseYmd(t).getDay());
   const kick = {
@@ -997,67 +998,71 @@ function topbar(tasks, ideas) {
     archive: `after ${ARCHIVE_DAYS} days`,
     history: "daily copies"
   };
-  const arrange = ui.view === "list" && ui.tasksMode !== "board" ? `<label class="bn-sel" title="Group the tasks by due date or by status"><select id="bn-arrange" aria-label="Group by" autocomplete="off">${["due", "status"].includes(ui.group) ? "" : `<option value="" selected disabled>Custom</option>`}${[["due", "By Due Date"], ["status", "By Status"]].map(([v, l]) => `<option value="${v}" ${ui.group === v ? "selected" : ""}>${l}</option>`).join("")}</select>${icon("chevD", 12)}</label>` : "";
   return `<header class="td-banner pg-banner pg-${ui.view}">
     ${backBtn()}<div class="tb-title" title="${esc(subs[ui.view] || "")}"><div class="td-date">${esc(kick.cal)}</div><h1 class="page-title">${titles[ui.view] || "Tasks"}</h1></div>
-    ${tbActions(tasks, ideas, (ui.view === "list" ? daysDrop(tasks) : "") + arrange + modes, withFilter, withNew, nFilters)}</header>`;
+    ${tbActions(tasks, ideas, withFilter, withNew)}</header>`;
 }
-function tbActions(tasks, ideas, modes = "", withFilter = false, withNew = true, nFilters = 0, extra = "") {
-  return `<div class="tb-actions">${modes}
-      ${withFilter ? `<div class="popwrap"><button class="btn ghost ${ui.pop === "filter" ? "active" : ""}" data-act="pop" data-pop="filter">${icon("filter", 14)}<span class="bn-lbl">Filter</span>${nFilters ? `<span class="btn-n">${nFilters}</span>` : ""}</button>${ui.pop === "filter" ? filterPop([...tasks, ...ideas]) : ""}</div>` : ""}
-      ${extra}<label class="search">${icon("search", 14)}<input type="search" id="q" placeholder="${ui.view === "files" ? "Find a file…" : "Search…"}" value="${esc(ui.q)}" autocomplete="off"><kbd>/</kbd></label>
+function searchCtl() {
+  const label = ui.view === "files" ? "Find a file" : "Search";
+  if (!ui.sOpen && !ui.q) return `<button class="btn ghost s-btn" data-act="search-open" title="${label} ( / )" aria-label="${label}">${icon("search", 15)}</button>`;
+  return `<label class="search open ${ui.sAnim ? "s-in" : ""}">${icon("search", 14)}<input type="search" id="q" placeholder="${label}…" aria-label="${label}" value="${esc(ui.q)}" autocomplete="off"></label>`;
+}
+function openSearch() { if (!ui.sOpen && !ui.q) { ui.sOpen = true; ui.sAnim = true; render(); ui.sAnim = false; } $("#q")?.focus(); }
+function foldSearch() { ui.sOpen = false; const el = document.querySelector(".td-banner .search"); if (el) el.outerHTML = searchCtl(); }
+const projOk = i => !ui.hideProj || ui.view === "projects" || !isProject(i);
+const statusOk = i => !ui.statuses.size || ui.statuses.has(i.status);
+function tbActions(tasks, ideas, withFilter = false, withNew = true) {
+  const n = ui.statuses.size + ui.prios.size + ui.tags.size + (["list", "today", "projects"].includes(ui.view) ? ui.dueDays.size : 0) + (ui.hideProj && ui.view !== "projects" ? 1 : 0);
+  return `<div class="tb-actions">${searchCtl()}
+      ${withFilter ? `<div class="popwrap"><button class="btn ghost ${ui.pop === "filter" ? "active" : ""}" data-act="pop" data-pop="filter" title="Filter" aria-label="Filter${n ? `, ${n} on` : ""}" aria-haspopup="dialog" aria-expanded="${ui.pop === "filter"}">${icon("filter", 15)}${n ? `<span class="btn-n">${n}</span>` : ""}</button>${ui.pop === "filter" ? filterPop(ui.view === "projects" ? ideas : tasks) : ""}</div>` : ""}
       ${withNew ? `<div class="popwrap"><button class="btn primary ${ui.pop === "new" ? "active" : ""}" data-act="pop" data-pop="new" aria-haspopup="dialog">${icon("plus", 15)}<span class="bn-lbl">New</span></button>${ui.pop === "new" ? newPop() : ""}</div>` : ""}
     </div>`;
 }
 function filterPop(items) {
-  const allTags = [...new Set(items.flatMap(i => i.tags || []))].sort();
-  const taskView = ui.view !== "ideas";
-  const arr = ui.group === "status" ? "status" : ui.group === "due" ? "due" : "";
+  const allTags = [...new Set(items.filter(i => i.status !== "done").flatMap(i => i.tags || []).concat([...ui.tags]))].sort();
+  const pj = ui.view === "projects", list = ui.view === "list" || pj, wk = ui.view === "today", t = today(), sun = addDays(t, -parseYmd(t).getDay());
+  const seg = (act, opts, on, label) => `<div class="pf-row"><span>${label}</span><div class="seg pf-seg" role="group" aria-label="${label}">${opts.map(([v, l]) => `<button class="${on(v) ? "on" : ""}" data-act="${act}" data-v="${v}" aria-pressed="${on(v)}">${l}</button>`).join("")}</div></div>`;
+  const pick = (id, label, any, opts, set) => `<label>${label}<select id="${id}" autocomplete="off"><option value="">${any}</option>${set.size > 1 ? `<option value="*" selected disabled>${set.size} selected</option>` : ""}${opts.map(([v, l]) => `<option value="${esc(v)}" ${set.size === 1 && set.has(v) ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label>`;
+  const shown = wk ? weekDays() : [...Array(7)].map((_, k) => addDays(sun, k)), at = wk ? weekPlace() : i => i.due;
+  const dayRow = `<div class="pf-row"><span>${wk ? "Days" : "Due This Week"}</span><div class="seg pf-seg pf-days" role="group" aria-label="${wk ? "Days" : "Due this week"}, pick any number">${shown.map(d => { const n = items.filter(i => i.status !== "done" && at(i) === d).length, on = ui.dueDays.has(d), tip = `${fmtDay(d)}${d === t ? " (today)" : ""}: ${n} task${n === 1 ? "" : "s"}`; return `<button class="${on ? "on" : ""} ${d === t ? "now" : ""}" data-act="fday" data-v="${d}" aria-pressed="${on}" title="${esc(tip)}" aria-label="${esc(tip)}">${parseYmd(d).toLocaleDateString("en-US", { weekday: "short" }).slice(0, 2)}</button>`; }).join("")}</div></div>`;
   return `<div class="pop pop-filter">
-    ${ui.view === "list" ? `<div class="pop-sec">Arrange</div>
-    <div class="pop-line"><div class="seg">${[["due", "By Due Date"], ["status", "By Status"]].map(([v, l]) => `<button class="${arr === v ? "on" : ""}" data-act="arrange" data-v="${v}" aria-pressed="${arr === v}">${l}</button>`).join("")}</div>${arr ? "" : `<span class="muted-s">Custom</span>`}</div>` : ""}
-    ${taskView ? `<div class="pop-sec">Status</div>
-    <div class="pop-chips">${STATUSES.map(s => `<button class="chip ${ui.statuses.has(s) ? "on" : ""}" data-act="fstatus" data-v="${s}" style="--sc:${sc(s)}"><span class="cdot"></span>${tc(s)}</button>`).join("")}</div>` : ""}
-    ${taskView ? `<div class="pop-sec">Priority</div>
-    <div class="pop-chips">${PRIOS.map(p => `<button class="chip ${ui.prios.has(p) ? "on" : ""}" data-act="fprio" data-v="${p}" style="--sc:var(--p-${p})"><span class="cdot"></span>${cap(p)}</button>`).join("")}</div>` : ""}
-    <div class="pop-sec">Tags</div>
-    <div class="pop-chips">${allTags.map(t => `<button class="chip ${ui.tags.has(t) ? "on" : ""}" data-act="ftag" data-v="${esc(t)}">#${esc(t)}</button>`).join("") || `<span class="muted-s">No tags yet</span>`}</div>
-    <div class="pop-sec">Display</div>
-    <div class="pop-line"><span>Tags</span><div class="seg">${["color", "plain", "hide"].map(s => `<button class="${ui.tagStyle === s ? "on" : ""}" data-act="tagstyle" data-v="${s}">${cap(s)}</button>`).join("")}</div></div>
-    ${taskView ? `<label class="switch"><input type="checkbox" id="opt-showdone" ${ui.showDone ? "checked" : ""}><span class="sw"></span>Show done tasks</label>` : ""}
-    ${taskView ? `<label class="switch" title="One line per task: hides the context and Next step lines (Today and the Tasks list)"><input type="checkbox" id="opt-compact" ${ui.compact ? "checked" : ""}><span class="sw"></span>Compact rows</label>` : ""}
-    ${ui.view === "list" ? `<div class="pop-row two">
-      <label>Group<select id="group" autocomplete="off"><option value="due" ${ui.group === "due" ? "selected" : ""}>Due date</option><option value="status" ${ui.group === "status" ? "selected" : ""}>Status</option><option value="priority" ${ui.group === "priority" ? "selected" : ""}>Priority</option><option value="when" ${ui.group === "when" ? "selected" : ""}>When</option><option value="tag" ${ui.group === "tag" ? "selected" : ""}>Tag</option><option value="none" ${ui.group === "none" ? "selected" : ""}>None</option></select></label>
-      <label>Sort<select id="sort" autocomplete="off"><option value="due" ${ui.sort === "due" ? "selected" : ""}>Due date</option><option value="day" ${ui.sort === "day" ? "selected" : ""}>Planned day</option><option value="priority" ${ui.sort === "priority" ? "selected" : ""}>Priority</option><option value="changed" ${ui.sort === "changed" ? "selected" : ""}>Recently changed</option><option value="title" ${ui.sort === "title" ? "selected" : ""}>Title</option><option value="project" ${ui.sort === "project" ? "selected" : ""}>Project</option><option value="status" ${ui.sort === "status" ? "selected" : ""}>Status</option></select></label></div>` : ""}
+    ${list ? seg(pj ? "pmode" : "tmode", [...(PHONE.matches ? [] : [["table", "Table"]]), ["list", "List"], pj ? ["cards", "Cards"] : ["board", "Board"]], v => listMode(pj ? ui.projMode : ui.tasksMode) === v, "View") : ""}
+    ${wk ? (PHONE.matches ? "" : seg("wk-mode", [["table", "Table"], ["list", "List"]], v => ui.wkMode === v, "View")) + seg("wk-off", [[0, "This Week"], [1, "Next Week"]], v => ui.wkOff === v, "Week") : ""}
+    ${list && (pj || ui.tasksMode !== "board") ? seg("arrange", [["due", "Due Day"], ["status", "Status"]], v => ui.group === v, "Arrange By") : ""}
+    ${seg("fprio", PRIOS.map(p => [p, cap(p)]), v => ui.prios.has(v), "Priority")}
+    ${ui.view === "projects" ? "" : seg("fproj", [["show", "Show"], ["hide", "Hide"]], v => (v === "hide") === ui.hideProj, "Projects")}
+    ${list || wk ? dayRow : ""}
+    <div class="pop-row pf-sel">
+      ${pick("f-status", "Status", "All", STATUSES.filter(s => s !== "done").map(s => [s, tc(s)]), ui.statuses)}
+      ${pick("f-tag", "Tags", "All", allTags.map(x => [x, "#" + x]), ui.tags)}</div>
     <div class="pop-foot"><button class="btn ghost" data-act="clear">Clear Filters</button><button class="btn" data-act="pop-close">Done</button></div>
   </div>`;
 }
-const newKindOf = () => "task";
 function newPop() {
-  const nf = ui.nf, idea = ui.view === "ideas", prop = false, rem = false;
+  const nf = ui.nf, proj = ui.view === "projects";
   return `<div class="pop pop-new">
-    <input class="nf-title" data-nf="title" placeholder="${idea ? "What's the idea?" : prop ? "Proposal (client and project)" : rem ? "What do you want to remember?" : "What needs doing?"}" value="${esc(nf.title)}" autocomplete="off">
+    <input class="nf-title" data-nf="title" placeholder="${proj ? "Project name" : "What needs doing?"}" value="${esc(nf.title)}" autocomplete="off">
     <input data-nf="tags" list="alltags" placeholder="Tags, comma separated" value="${esc(nf.tags)}" autocomplete="off">
-    ${rem ? `<div class="pop-row two"><label>Due (optional)<input type="date" data-nf="due" value="${esc(nf.due)}" autocomplete="off"></label><span></span></div>` : idea ? "" : `<div class="pop-sec">Priority</div>
+    <div class="pop-sec">Priority</div>
     <div class="seg">${PRIOS.map(p => `<button class="${nf.priority === p ? "on" : ""}" data-act="nf-prio" data-v="${p}">${p}</button>`).join("")}</div>
     <div class="pop-row two"><label>Do On<input type="date" data-nf="day" value="${esc(nf.day)}" autocomplete="off"></label><label>Due<input type="date" data-nf="due" value="${esc(nf.due)}" autocomplete="off"></label></div>
-    <div class="pop-row two"><label>Status<select data-nf="status" autocomplete="off">${STATUSES.filter(s => s !== "done").map(s => `<option value="${s}" ${(nf.status || "open") === s ? "selected" : ""}>${tc(s)}</option>`).join("")}</select></label><label>Repeats<select data-nf="repeat" autocomplete="off">${Object.entries(REPEATS).map(([k, v]) => `<option value="${k}" ${nf.repeat === k ? "selected" : ""}>${v}</option>`).join("")}</select></label></div>`}
-    ${idea || rem ? "" : `<div class="pop-sec">Steps</div>${(nf.steps || []).length ? `<div class="nf-steps">${nf.steps.map((st, k) => `<div class="nf-step"><textarea class="nf-stepedit" data-nfstep="${k}" rows="1" autocomplete="off" spellcheck="false" aria-label="Edit step">${esc(st)}</textarea><button class="icon-btn sm" data-act="nf-step-del" data-v="${k}" title="Remove step">${icon("x", 12)}</button></div>`).join("")}</div>` : ""}
-    <textarea class="nf-stepin" rows="1" placeholder="Add a step, then Enter (Shift+Enter for a new line)" autocomplete="off">${esc(nf.stepDraft || "")}</textarea>`}
-    <textarea class="nf-note" data-nf="note" rows="2" placeholder="Comment (optional): saved as the first note. Ctrl+Enter adds." autocomplete="off">${esc(nf.note || "")}</textarea>
-    <div class="pop-foot"><button class="btn ghost" data-act="pop-close">Cancel</button><button class="btn primary" data-act="add-item">${idea ? "Add Idea" : prop ? "Add Proposal" : rem ? "Add Reminder" : "Add Task"}</button></div>
+    <div class="pop-row two"><label>Status<select data-nf="status" autocomplete="off">${STATUSES.filter(s => s !== "done").map(s => `<option value="${s}" ${(nf.status || "open") === s ? "selected" : ""}>${tc(s)}</option>`).join("")}</select></label><label>Repeats<select data-nf="repeat" autocomplete="off">${Object.entries(REPEATS).map(([k, v]) => `<option value="${k}" ${nf.repeat === k ? "selected" : ""}>${v}</option>`).join("")}</select></label></div>
+    <div class="pop-sec">Subtasks</div>${(nf.steps || []).length ? `<div class="nf-steps">${nf.steps.map((st, k) => `<div class="nf-step"><textarea class="nf-stepedit" data-nfstep="${k}" rows="1" autocomplete="off" spellcheck="false" aria-label="Edit subtask">${esc(st)}</textarea><button class="icon-btn sm" data-act="nf-step-del" data-v="${k}" title="Remove subtask">${icon("x", 12)}</button></div>`).join("")}</div>` : ""}
+    <textarea class="nf-stepin" rows="1" placeholder="${PHONE.matches ? "Add a subtask" : "Add a subtask, then Enter (Shift+Enter for a new line)"}" autocomplete="off">${esc(nf.stepDraft || "")}</textarea>
+    <textarea class="nf-note" data-nf="note" rows="2" placeholder="${PHONE.matches ? "Add a note (optional)" : "Comment (optional): saved as the first note. Ctrl+Enter adds."}" autocomplete="off">${esc(nf.note || "")}</textarea>
+    <div class="pop-foot"><button class="btn ghost" data-act="pop-close">Cancel</button><button class="btn primary" data-act="add-item">${proj ? "Add Project" : "Add Task"}</button></div>
   </div>`;
 }
 function activeFilters() {
-  const dd = ui.dueDays.size && ui.view === "list";
-  if (!(ui.statuses.size || ui.prios.size || ui.tags.size || ui.q || ui.showDone || dd) || !["list", "cal", "ideas"].includes(ui.view)) return "";
+  const dd = ui.dueDays.size && ["list", "today", "projects"].includes(ui.view), hp = ui.hideProj && ui.view !== "projects";
+  if (!(ui.statuses.size || ui.prios.size || ui.tags.size || ui.q || dd || hp) || !["today", "list", "cal", "projects"].includes(ui.view)) return "";
   const chip = (label, act, v, style = "") => `<span class="fchip" ${style}>${label}<button data-act="${act}" data-v="${esc(v)}" title="Remove">${icon("x", 12)}</button></span>`;
   return `<div class="active-filters">
-    ${ui.view !== "ideas" ? [...ui.statuses].map(s => chip(`<span class="cdot"></span>${s}`, "fstatus", s, `style="--sc:${sc(s)}"`)).join("") : ""}
-    ${ui.view !== "ideas" ? [...ui.prios].map(p => chip(`<span class="cdot"></span>${cap(p)} priority`, "fprio", p, `style="--sc:var(--p-${p})"`)).join("") : ""}
+    ${[...ui.statuses].map(s => chip(`<span class="cdot"></span>${s}`, "fstatus", s, `style="--sc:${sc(s)}"`)).join("")}
+    ${[...ui.prios].map(p => chip(`<span class="cdot"></span>${cap(p)} priority`, "fprio", p, `style="--sc:var(--p-${p})"`)).join("")}
     ${[...ui.tags].map(t => chip("#" + esc(t), "ftag", t)).join("")}
-    ${ui.showDone && ui.view !== "ideas" ? chip("showing done", "showdone", "") : ""}
-    ${dd ? chip("Due " + esc([...ui.dueDays].sort().map(d => parseYmd(d).toLocaleDateString("en-US", { weekday: "short" })).join(", ")), "due-day-clear", "") : ""}
+    ${hp ? `<span class="fchip">projects hidden<button data-act="fproj" data-v="show" title="Show projects">${icon("x", 12)}</button></span>` : ""}
+    ${dd ? chip((ui.view === "today" ? "" : "Due ") + esc([...ui.dueDays].sort().map(d => parseYmd(d).toLocaleDateString("en-US", { weekday: "short" })).join(", ")), "due-day-clear", "") : ""}
     ${ui.q ? chip(`“${esc(ui.q)}”`, "clear-q", "") : ""}
     <button class="btn ghost small" data-act="clear">Clear All</button></div>`;
 }
@@ -1068,7 +1073,7 @@ function content(tasks, ideas) {
   if (ui.view === "list") return renderList(shown);
   if (ui.view === "cal") return renderCal(shown);
   if (ui.view === "done") return renderDone(shown);
-  if (ui.view === "ideas") return renderIdeas(ideas);
+  if (ui.view === "projects") return renderList(ideas, ui.projMode);
   if (ui.view === "notes") return renderNotes(own.data.notes);
   if (ui.view === "files") return renderFiles();
   if (ui.view === "archive") return renderArchive();
@@ -1080,19 +1085,22 @@ function groupSection(key, name, color, items, opts = {}) {
   const k = ui.view + ":" + key, shut = ui.collapsed.has(k);
   const head = name ? `<button class="gh" data-act="collapse" data-v="${esc(k)}" aria-expanded="${!shut}"><h2>${esc(name)}</h2><span class="count">${items.length}</span>${opts.hint ? `<span class="hint">${esc(opts.hint)}</span>` : ""}${icon("chevD", 14)}</button>` : "";
   const rows = opts.table ? items.map(tableRow).join("") : opts.byProj ? byProj(items).map(g => `<div class="pg"><div class="pg-h">${projSqK(g.k)}<span class="pg-n">${esc(g.name)}</span><span class="count">${g.its.length}</span></div>${g.its.map(i => renderItem(i, opts)).join("")}</div>`).join("") : items.map(i => renderItem(i, opts)).join("");
-  return `<section class="group ${shut ? "shut" : ""} ${opts.byProj ? "by-proj" : ""} ${/-over$/.test(key) ? "g-over" : ""}">${head}${shut ? "" : `<div class="rows">${rows}</div>`}</section>`;
+  return `<section class="group ${shut ? "shut" : ""} ${opts.byProj ? "by-proj" : ""} ${/-over$/.test(key) ? "g-over" : ""}">${head}${shut ? "" : opts.cards ? `<div class="ideas">${items.map(projCard).join("")}</div>` : `<div class="rows">${rows}</div>`}</section>`;
 }
-function renderList(items) {
+const listMode = m => PHONE.matches && m === "table" ? "list" : m;
+function renderList(items, m = ui.tasksMode) {
+  const mode = listMode(m);
   const vis = items.filter(i => {
-    if (ui.dueDays.size && ui.view === "list" && !ui.dueDays.has(i.due)) return false;
+    if (ui.dueDays.size && !ui.dueDays.has(i.due)) return false;
     if (ui.statuses.size) { if (!ui.statuses.has(i.status)) return false; }
-    else if (i.status === "done" && !ui.showDone) return false;
-    return tagOk(i) && prioOk(i) && matchesQ(i);
+    else if (i.status === "done") return false;
+    return tagOk(i) && prioOk(i) && projOk(i) && matchesQ(i);
   }).sort(sortShown);
-  if (ui.tasksMode === "board") {
-    const cols = STATUSES.filter(s => ui.statuses.size ? ui.statuses.has(s) : s !== "done" || ui.showDone);
+  if (mode === "board") {
+    const cols = STATUSES.filter(s => ui.statuses.size ? ui.statuses.has(s) : s !== "done");
     return `<div class="board">${cols.map(s => { const l = vis.filter(i => i.status === s); return `<div class="bcol" data-sdrop="${s}"><h3>${esc(tc(s))}<span class="count">${l.length}</span></h3>${l.map(bcard).join("") || `<div class="drop-empty">Drop a task here</div>`}</div>`; }).join("")}</div>`;
   }
+  if (!vis.length && ui.view === "projects") return `<div class="empty">${icon("folder", 28)}<p>${items.some(i => i.status !== "done") ? "No projects match the filters." : "No projects yet. Use <b>New</b>, or open a task, choose <b>Edit</b> beside Details and set Type to Project."}</p></div>`;
   if (!vis.length) return `<div class="empty">${icon("check", 28)}<p>Nothing here. ${items.length ? "Try clearing the filters." : "Press <kbd>n</kbd> to add your first task."}</p></div>`;
   let groups;
   if (ui.group === "due") {
@@ -1119,34 +1127,35 @@ function renderList(items) {
     const keys = [...new Set(vis.map(i => (i.tags || [])[0] || "untagged"))].sort();
     groups = keys.map(k => ["t-" + k, k === "untagged" ? "Untagged" : "#" + k, "", vis.filter(i => ((i.tags || [])[0] || "untagged") === k)]);
   } else groups = [["all", "", "", vis]];
-  if (ui.tasksMode === "table") return tableView(groups.filter(g => g[3].length));
-  return groups.filter(g => g[3].length).map(([k, name, c, g]) => groupSection(k, name, c, g)).join("");
+  if (mode === "table") return tableView(groups.filter(g => g[3].length));
+  return groups.filter(g => g[3].length).map(([k, name, c, g]) => groupSection(k, name, c, g, { cards: mode === "cards" })).join("");
 }
-const TCOLS = [["title", "Task"], ["status", "Status"], ["priority", "Priority"], ["day", "Do On"], ["due", "Due"], ["steps", "Steps"]];
+const TCOLS = [["title", "Task"], ["status", "Status"], ["priority", "Priority"], ["day", "Do On"], ["due", "Due"], ["steps", "Subtasks"]];
 const tDate = d => parseYmd(d).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
 const dueCls = d => { const n = Math.round((parseYmd(d) - parseYmd(today())) / 864e5); return n < 0 ? "d-over" : n === 0 ? "d-today" : n <= 2 ? "d-soon" : n <= 7 ? "d-week" : "d-later"; };
 function tableView(groups) {
-  const head = `<div class="tt-h"><span class="tt-c c-chk"></span>${TCOLS.map(([k, l]) => `<button class="tt-c c-${k} ${ui.sort === k ? "on" : ""} ${ui.sort === k && ui.sortDesc ? "desc" : ""}" data-act="tsort" data-v="${k}" title="Sort by ${l} (click again to reverse)">${l}${ui.sort === k ? icon("chevD", 11) : ""}</button>`).join("")}<span class="tt-c c-exp"></span></div>`;
+  const head = `<div class="tt-h"><span class="tt-c c-chk"></span>${TCOLS.map(([k, l]) => [k, k === "title" && ui.view === "projects" ? "Project" : l]).map(([k, l]) => `<button class="tt-c c-${k} ${ui.sort === k ? "on" : ""} ${ui.sort === k && ui.sortDesc ? "desc" : ""}" data-act="tsort" data-v="${k}" title="Sort by ${l} (click again to reverse)">${l}${ui.sort === k ? icon("chevD", 11) : ""}</button>`).join("")}<span class="tt-c c-exp"></span></div>`;
   return `<div class="ttable no-proj ${ui.view === "today" ? "wk-tbl no-due" : ""}"><div class="tt-in">${head}${groups.map(([k, name, c, g]) => groupSection(k, name, c, g, { table: true })).join("")}</div></div>`;
 }
+const kindTag = i => isProject(i) ? `<span class="kproj" title="Project">Project</span>` : "";
 function tableRow(i) {
-  const id = esc(i.id), done = i.status === "done" && !isIdea(i), p = projOf(i), cl = i.checklist || [], t = today();
+  const id = esc(i.id), done = i.status === "done", p = projOf(i), cl = i.checklist || [], t = today();
   return `<div class="trw ${done ? "done" : ""} ${ui.sel === i.id ? "sel" : ""} ${i.priority === "high" && !done ? "prio-hi" : ""}" id="item-${id}" data-act="sel" data-id="${id}" ${i._ro ? "" : `draggable="true" data-drag="${id}"`}>
     <span class="tt-c c-chk"><button class="check" data-act="toggle" data-id="${id}" ${i._ro ? "disabled" : ""} aria-label="Mark done">${icon("check", 10)}</button></span>
-    <span class="tt-c c-title" title="${esc(i.title)}">${hiDot(i)}<span class="tt-t">${esc(i.title)}</span>${tagDots(i)}</span>
+    <span class="tt-c c-title" title="${esc(i.title)}">${hiDot(i)}<span class="tt-t">${esc(i.title)}</span>${kindTag(i)}${tagDots(i)}</span>
     <span class="tt-c c-status"><span class="cdot" style="--sc:${sc(i.status)}"></span>${esc(tc(i.status))}</span>
     <span class="tt-c c-priority">${prioOf(i) === "high" ? `<span class="tt-hi">High</span>` : `<span class="faint">Normal</span>`}</span>
     <span class="tt-c c-day ${!done && i.day && i.day < t ? "late" : ""}" ${i.day ? `title="${esc(relDay(i.day))}"` : ""}>${i.day ? (i.day === t ? "Today" : esc(tDate(i.day))) : ""}</span>
     <span class="tt-c c-due">${i.due ? `<span class="when due ${done ? "" : dueCls(i.due)}" title="${esc(relDay(i.due))}">${i.due === t ? "Today" : esc(tDate(i.due))}</span>` : ""}</span>
     <span class="tt-c c-steps">${cl.length ? `${cl.filter(c => c.done).length}/${cl.length}` : ""}</span>
-    <span class="tt-c c-exp">${cl.length ? `<button class="t-exp ${ui.tExp.has(i.id) ? "open" : ""}" data-act="texp" data-id="${id}" aria-expanded="${ui.tExp.has(i.id)}" title="${ui.tExp.has(i.id) ? "Hide" : "Show"} steps">${icon("chevD", 13)}</button>` : ""}</span></div>${cl.length && ui.tExp.has(i.id) ? stepsBlock(i, "trw-steps") : ""}`;
+    <span class="tt-c c-exp">${cl.length ? `<button class="t-exp ${ui.tExp.has(i.id) ? "open" : ""}" data-act="texp" data-id="${id}" aria-expanded="${ui.tExp.has(i.id)}" title="${ui.tExp.has(i.id) ? "Hide" : "Show"} subtasks">${icon("chevD", 13)}</button>` : ""}</span></div>${cl.length && ui.tExp.has(i.id) ? stepsBlock(i, "trw-steps") : ""}`;
 }
 function stepsBlock(i, cls = "") {
   const id = esc(i.id), ro = i._ro || i._ext;
-  return `<div class="t-steps ${cls}">${(i.checklist || []).map((c, k) => `<div class="tc-step ${c.done ? "done" : ""}"><button class="cl-box" data-act="cl-toggle" data-id="${id}" data-k="${k}" ${ro ? "disabled" : ""} aria-label="Toggle step">${icon("check", 10)}</button><span class="ts-tx">${stepHtml(c.text)}</span></div>`).join("")}</div>`;
+  return `<div class="t-steps ${cls}">${(i.checklist || []).map((c, k) => `<div class="tc-step ${c.done ? "done" : ""}"><button class="cl-box" data-act="cl-toggle" data-id="${id}" data-k="${k}" ${ro ? "disabled" : ""} aria-label="Toggle subtask">${icon("check", 10)}</button><span class="ts-tx">${stepHtml(c.text)}</span></div>`).join("")}</div>`;
 }
 const bcard = i => `<div class="bcard ${ui.sel === i.id ? "sel" : ""} ${i.status === "done" ? "done" : ""}" id="item-${esc(i.id)}" data-act="sel" data-id="${esc(i.id)}" ${i._ro ? "" : `draggable="true" data-drag="${esc(i.id)}"`}>
-  <div class="bt">${hiDot(i)}<span>${esc(i.title)}</span></div>${(c => c ? `<div class="tr-c">${c}</div>` : "")(i.status === "done" ? "" : rowCtx(i).ctx)}<div class="bm">${tagDots(i)}${i._ext ? "" : bcode(i)}${whenHtml(i)}</div></div>`;
+  <div class="bt">${hiDot(i)}<span>${esc(i.title)}</span>${kindTag(i)}</div>${(c => c ? `<div class="tr-c">${c}</div>` : "")(i.status === "done" ? "" : rowCtx(i).ctx)}<div class="bm">${tagDots(i)}${i._ext ? "" : bcode(i)}${whenHtml(i)}</div></div>`;
 const bcode = i => { const p = projOf(i); return p && ui.view !== "project" ? `<span class="pcode bc-code" title="${esc(projLabel(p))}">${projSq(p)}${esc(p.code || projLabel(p))}</span>` : ""; };
 
 function dueBadge(i) {
@@ -1185,7 +1194,7 @@ function dueWhen(due) {
 }
 function whenHtml(i) {
   const t = today(), cl = i.checklist || [];
-  if (i.status !== "done" && !isIdea(i)) {
+  if (i.status !== "done") {
     if (i.due) return dueWhen(i.due);
     if (i.day) return `<span class="when ${i.day < t ? "late" : ""}">${i.day === t ? "today" : esc(shortDay(i.day))}</span>`;
   }
@@ -1195,17 +1204,17 @@ function whenHtml(i) {
 const hiDot = i => i.priority === "high" && i.status !== "done" ? `<i class="hi" title="High priority"></i>` : "";
 const tagDots = i => ui.tagStyle === "hide" || !(i.tags || []).length ? "" : `<span class="rtg">${i.tags.slice(0, 3).map(t => `<i style="--h:${hue(t)}" title="#${esc(t)}"></i>`).join("")}</span>`;
 const projChip = i => { const p = projOf(i); return p && ui.view !== "project" && ui.view !== "projects" && ui.view !== "rem" ? `<span class="pcode" title="${esc(projLabel(p))}">${projSq(p)}${esc(projLabel(p))}</span>` : ""; };
-const rowLines = i => { if (isIdea(i)) return ""; const { ctx, nextStep } = rowCtx(i); return (ctx ? `<span class="tr-c">${ctx}</span>` : "") + (nextStep ? `<span class="tr-next">Next: ${esc(nextStep.text)}</span>` : ""); };
+const rowLines = i => { const { ctx, nextStep } = rowCtx(i); return (ctx ? `<span class="tr-c">${ctx}</span>` : "") + (nextStep ? `<span class="tr-next">Next: ${esc(nextStep.text)}</span>` : ""); };
 function renderItem(i, opts = {}) {
-  const done = i.status === "done" && !isIdea(i), hasCl = !isIdea(i) && (i.checklist || []).length > 0;
-  return `<div class="row ${done ? "done" : ""} ${ui.sel === i.id ? "sel" : ""} ${i.priority === "high" && !done ? "prio-hi" : ""}" id="item-${esc(i.id)}" data-act="sel" data-id="${esc(i.id)}" ${i._ro ? "" : `draggable="true" data-drag="${esc(i.id)}"`}>
+  const done = i.status === "done", hasCl = (i.checklist || []).length > 0;
+  return `<div class="row ${hasCl ? "has-sub" : ""} ${done ? "done" : ""} ${ui.sel === i.id ? "sel" : ""} ${i.priority === "high" && !done ? "prio-hi" : ""}" id="item-${esc(i.id)}" data-act="rowexp" data-id="${esc(i.id)}" ${i._ro ? "" : `draggable="true" data-drag="${esc(i.id)}"`}>
     <button class="check" data-act="toggle" data-id="${esc(i.id)}" ${i._ro ? "disabled" : ""} aria-label="Mark done">${icon("check", 11)}</button>
-    <div class="rt">${hiDot(i)}<span class="rtt">${esc(i.title)}</span>${tagDots(i)}${i._ext ? `<span class="src">${esc(i._src)}</span>` : projChip(i)}${isIdea(i) ? "" : (c => c ? `<span class="tr-c">${c}</span>` : "")(rowCtx(i).ctx)}${hasCl && ui.tExp.has(i.id) ? stepsBlock(i, "row-steps") : ""}</div>
-    ${whenHtml(i)}${hasCl ? `<button class="t-exp r-exp ${ui.tExp.has(i.id) ? "open" : ""}" data-act="texp" data-id="${esc(i.id)}" aria-expanded="${ui.tExp.has(i.id)}" title="${ui.tExp.has(i.id) ? "Hide" : "Show"} steps">${icon("chevD", 14)}</button>` : `<span class="r-exp-sp"></span>`}</div>`;
+    <div class="rt">${hiDot(i)}<span class="rtt" data-act="sel" data-id="${esc(i.id)}">${esc(i.title)}</span>${kindTag(i)}${tagDots(i)}${i._ext ? `<span class="src">${esc(i._src)}</span>` : projChip(i)}${(c => c ? `<span class="tr-c">${c}</span>` : "")(rowCtx(i).ctx)}${hasCl && ui.tExp.has(i.id) ? stepsBlock(i, "row-steps") : ""}</div>
+    ${whenHtml(i)}${hasCl ? `<button class="t-exp r-exp ${ui.tExp.has(i.id) ? "open" : ""}" data-act="texp" data-id="${esc(i.id)}" aria-expanded="${ui.tExp.has(i.id)}" title="${ui.tExp.has(i.id) ? "Hide" : "Show"} subtasks">${icon("chevD", 14)}</button>` : `<span class="r-exp-sp"></span>`}</div>`;
 }
 
 function taskProps(i) {
-  const id = esc(i.id), idea = isIdea(i), rem = isRem(i) || isProp(i), ro = i._ro, t = today();
+  const id = esc(i.id), ro = i._ro, t = today();
   const prop = (k, v) => `<div class="pk">${k}</div><div class="pv">${v}</div>`;
   const dateCtl = f => ro ? (i[f] ? esc(fmtDay(i[f])) : `<span class="faint">None</span>`)
     : `<input type="date" class="pdate ${f === "due" && i.due && i.due < t && i.status !== "done" ? "over" : ""}" data-field="${f}" data-id="${id}" value="${esc(i[f] || "")}" autocomplete="off">`
@@ -1214,11 +1223,12 @@ function taskProps(i) {
   const tags = (i.tags || []).map(tg => `<span class="tag" style="--h:${hue(tg)}">${esc(tg)}${ro ? "" : `<button class="x" data-act="tag-del" data-id="${id}" data-tag="${esc(tg)}" title="Remove tag">×</button>`}</span>`).join("")
     + (ro ? "" : ui.tagAdd === i.id ? `<input class="tag-input" data-tagadd="${id}" list="alltags" placeholder="new tag, Enter" autocomplete="off">` : `<button class="set" data-act="tag-add" data-id="${id}">+ tag</button>`);
   return `<div class="props">
-    ${idea || rem ? "" : prop("Status", ro ? esc(tc(i.status)) : `<select class="psel" data-field="status" data-id="${id}" autocomplete="off">${STATUSES.map(s => `<option value="${s}" ${s === i.status ? "selected" : ""}>${tc(s)}</option>`).join("")}</select>`)}
-    ${idea || rem ? "" : prop("Priority", ro ? esc(cap(p)) : `<div class="seg">${PRIOS.map(x => `<button class="${x === p ? "on" : ""}" data-act="prio" data-id="${id}" data-v="${x}">${cap(x)}</button>`).join("")}</div>`)}
-    ${idea || rem ? "" : prop("Do On", dateCtl("day"))}
-    ${idea ? "" : prop("Due", dateCtl("due"))}
-    ${idea || rem ? "" : prop("Repeats", ro ? esc(REPEATS[i.repeat || ""] || i.repeat) : `<select class="psel" data-field="repeat" data-id="${id}" autocomplete="off">${Object.entries(REPEATS).map(([k, v]) => `<option value="${k}" ${(i.repeat || "") === k ? "selected" : ""}>${v}</option>`).join("")}</select>`)}
+    ${prop("Type", ro ? kindWord(i) : `<div class="seg">${[["promote", "Task"], ["demote", "Project"]].map(([a, l]) => `<button class="${kindWord(i) === l ? "on" : ""}" data-act="${a}" data-id="${id}" aria-pressed="${kindWord(i) === l}">${l}</button>`).join("")}</div>`)}
+    ${prop("Status", ro ? esc(tc(i.status)) : `<select class="psel" data-field="status" data-id="${id}" autocomplete="off">${STATUSES.map(s => `<option value="${s}" ${s === i.status ? "selected" : ""}>${tc(s)}</option>`).join("")}</select>`)}
+    ${prop("Priority", ro ? esc(cap(p)) : `<div class="seg">${PRIOS.map(x => `<button class="${x === p ? "on" : ""}" data-act="prio" data-id="${id}" data-v="${x}">${cap(x)}</button>`).join("")}</div>`)}
+    ${prop("Do On", dateCtl("day"))}
+    ${prop("Due", dateCtl("due"))}
+    ${prop("Repeats", ro ? esc(REPEATS[i.repeat || ""] || i.repeat) : `<select class="psel" data-field="repeat" data-id="${id}" autocomplete="off">${Object.entries(REPEATS).map(([k, v]) => `<option value="${k}" ${(i.repeat || "") === k ? "selected" : ""}>${v}</option>`).join("")}</select>`)}
     ${prop("Tags", tags || `<span class="faint">None</span>`)}
   </div>`;
 }
@@ -1231,21 +1241,78 @@ function stepHtml(text) {
   }
   flush(); return out.join("");
 }
+function taskFacts(i) {
+  const t = today(), late = i.due && i.due < t && i.status !== "done", none = `<span class="faint">None</span>`;
+  const f = (k, v, cls = "") => `<div class="fact ${cls}"><dt>${k}</dt><dd>${v}</dd></div>`;
+  return `<dl class="facts">
+    ${f("Type", kindWord(i))}
+    ${f("Status", `<span class="cdot" style="--sc:${sc(i.status)}"></span>${esc(tc(i.status || "open"))}`)}
+    ${f("Priority", esc(cap(prioOf(i))), prioOf(i) === "high" ? "hot" : "")}
+    ${f("Do On", i.day ? esc(fmtDay(i.day)) : none)}
+    ${f("Due", i.due ? esc(fmtDay(i.due)) : none, late ? "hot" : "")}
+    ${f("Repeats", i.repeat ? esc(REPEATS[i.repeat] || i.repeat) : none)}
+    ${f("Tags", (i.tags || []).map(x => `<span class="tag static" style="--h:${hue(x)}">${esc(x)}</span>`).join("") || none)}</dl>`;
+}
+const mdLinks = i => [i.link, ...(i.moreLinks || [])].filter(Boolean);
+const fileLinks = i => (i.linkedFiles || []).filter(Boolean);
+function setMdLinks(i, list) { i.link = list[0] || ""; if (list.length > 1) i.moreLinks = list.slice(1); else delete i.moreLinks; }
+function setFileLinks(i, list) { if (list.length) i.linkedFiles = list; else delete i.linkedFiles; }
+const CLAUDE_REL = "Data Stuff/Claude/";
+function parseLink(kind, raw) {
+  let p = String(raw).trim().replace(/^(["'])(.*)\1$/, "$2");
+  if (/^file:\/\//i.test(p)) { p = p.replace(/^file:\/\/(localhost)?/i, "").replace(/^\/([A-Za-z]:)/, "$1"); try { p = decodeURIComponent(p); } catch {} }
+  p = p.split("\\").join("/");
+  if (!p) return { path: "" };
+  let fromDropbox = kind === "file";
+  if (/^(~?\/|[A-Za-z]:\/)/.test(p)) {
+    const m = /^.*?\/Dropbox(?: \(Personal\))?\/(.+)$/.exec(p);
+    if (!m) return { error: "Only files in your Dropbox can be linked" };
+    p = m[1]; fromDropbox = true;
+  }
+  p = p.replace(/^(\.\/)+/, "").replace(/\/{2,}/g, "/");
+  if (p.split("/").includes("..")) return { error: "Use a path without .." };
+  if (p.startsWith(CLAUDE_REL)) { p = p.slice(CLAUDE_REL.length); fromDropbox = false; }
+  const name = p.split("/").pop();
+  if (isMd(name) && !fromDropbox) return { kind: "md", path: p };
+  if (!/\.[^./]+$/.test(name)) return { error: "Include the file's name and ending, like notes.md" };
+  return { kind: "file", path: fromDropbox ? p : CLAUDE_REL + p };
+}
+function commitLink(el) {
+  const id = el.dataset.id, kind = el.dataset.lnk, k = +el.dataset.k, res = parseLink(kind, el.value);
+  if (res.error) return toast(res.error);
+  ui.lnkAdd = "";
+  let msg = res.path ? "Link saved" : "Link removed";
+  return mutateItem(id, d => {
+    const i = findItem(d, id); if (!i) return;
+    const L = { md: mdLinks(i), file: fileLinks(i) }, same = !res.path || res.kind === kind;
+    if (same) { if (res.path) L[kind][k] = res.path; else L[kind].splice(k, 1); }
+    else { L[kind].splice(k, 1); L[res.kind].push(res.path); msg = res.kind === "md" ? "That's Markdown, so it was added under Markdown" : isMd(res.path) ? "Outside the Claude folder, so it was added under Linked Files" : "Not Markdown, so it was added under Linked Files"; }
+    setMdLinks(i, [...new Set(L.md)]); setFileLinks(i, [...new Set(L.file)]); touch(i);
+  }, () => msg);
+}
+async function openLinked(path) {
+  if (!APP_MODE || typeof bridge()?.open_file !== "function") return toast(APP_MODE ? "Quit and reopen Task Tracker to open linked files" : "Linked files open from the desktop app only");
+  try { const r = await bridge().open_file(path); if (!r?.ok) toast(r?.error || "Couldn't open that file"); } catch (e) { toast("Couldn't open that file: " + e.message); }
+}
+function linkSection(i, kind) {
+  const id = esc(i.id), ro = i._ro, md = kind === "md", list = md ? mdLinks(i) : fileLinks(i), key = kind + ":" + i.id;
+  const none = md ? "No Markdown" : "No Linked File";
+  const btn = p => `<button class="icon-btn lk-open ${p && ui.md?.path === p ? "active" : ""}" ${p ? `data-act="${md ? "doc" : "open-linked"}" data-path="${esc(p)}"` : "disabled"} title="${p ? (md ? "Open in the Markdown viewer" : "Open in its default program") : none}" aria-label="${p ? "Open " + esc(p.split("/").pop()) : none}">${icon(md ? "book" : "file", 15)}</button>`;
+  const box = (p, k) => `<div class="lnk">${btn(p)}${ro ? `<span class="lp">${esc(p) || none}</span>` : `<input data-lnk="${kind}" data-id="${id}" data-k="${k}" value="${esc(p)}" title="${esc(p)}" placeholder="${none}" aria-label="${md ? "Markdown file path" : "Linked file path"}" autocomplete="off" spellcheck="false">${p ? `<button class="icon-btn sm" data-act="lnk-rm" data-lnk="${kind}" data-id="${id}" data-k="${k}" title="Remove link (the file isn't touched)" aria-label="Remove link">${icon("x", 12)}</button>` : ""}`}</div>`;
+  const extra = !list.length || ui.lnkAdd === key;
+  return `<section class="isec ilinks"><div class="ih">${md ? "Markdown" : "Linked Files"}${list.length ? `<span class="count">${list.length}</span>` : ""}${!ro && !extra ? `<button class="ih-act" data-act="lnk-add" data-v="${esc(key)}">+ Add</button>` : ""}</div>${list.map(box).join("")}${extra ? box("", list.length) : ""}</section>`;
+}
 function inspector() {
   const i = ui.sel && allItems().find(x => x.id === ui.sel);
   if (!i) return ui.view === "today" ? `<div class="sheet td-side">${todaySide}</div>` : "";
-  const id = esc(i.id), idea = isIdea(i), rem = isRem(i) || isProp(i), ro = i._ro, cl = i.checklist || [], clDone = cl.filter(c => c.done).length, t = today();
-  const props = taskProps(i);
-  const checklist = (idea || rem) && !cl.length ? "" : `<section class="isec isteps"><div class="ih">Steps${cl.length ? `<span class="count">${clDone} of ${cl.length}</span>` : ""}</div>
+  const id = esc(i.id), ro = i._ro, cl = i.checklist || [], clDone = cl.filter(c => c.done).length, t = today();
+  const checklist = `<section class="isec isteps"><div class="ih">Subtasks${cl.length ? `<span class="count">${clDone} of ${cl.length}</span>` : ""}</div>
     ${cl.length ? `<div class="iprog"><i style="width:${Math.round(100 * clDone / cl.length)}%"></i></div>` : ""}
     <div class="cl">${cl.map((c, k) => { const ed = !ro && ui.clEdit?.id === i.id && ui.clEdit.k === k;
-      return `<div class="cl-row ${c.done ? "done" : ""}" ${ro ? "" : `data-clrow="${k}" data-id="${id}"`}>${ro ? "" : `<span class="cl-grip" draggable="true" data-cldrag="${k}" data-id="${id}" title="Drag to reorder">${icon("grip", 12)}</span>`}<button class="cl-box" data-act="cl-toggle" data-id="${id}" data-k="${k}" ${ro ? "disabled" : ""} aria-label="Toggle step">${icon("check", 10)}</button>${ed
-        ? `<textarea class="cl-edit" data-cledit="${id}" data-k="${k}" rows="1" autocomplete="off" spellcheck="false" aria-label="Edit step">${esc(c.text)}</textarea>`
-        : `<div class="cl-t" ${ro ? "" : `data-act="cl-edit" data-id="${id}" data-k="${k}" title="Click to edit"`}>${stepHtml(c.text)}</div>`}${ro ? "" : `<button class="icon-btn sm" data-act="cl-del" data-id="${id}" data-k="${k}" title="Remove step">${icon("x", 12)}</button>`}</div>`; }).join("")}
-    ${ro ? "" : `<textarea class="cl-add" data-cladd="${id}" rows="1" placeholder="Add a step, then Enter (Shift+Enter for a new line)" autocomplete="off"></textarea>`}</div></section>`;
-  const link = ro && !i.link ? "" : `<section class="isec ifilesec"><div class="ih">Linked File</div><div class="lnk">${icon(i.link && !isMd(i.link) ? "code" : "book", 15)}
-    ${ro ? `<span class="lp">${esc(i.link)}</span>` : `<input data-field="link" data-id="${id}" value="${esc(i.link || "")}" placeholder="Server/to-do/file.md" autocomplete="off" spellcheck="false">`}
-    ${i.link ? `<button class="btn small ${ui.md?.path === i.link ? "active" : ""}" data-act="doc" data-path="${esc(i.link)}">Open</button>` : ""}</div></section>`;
+      return `<div class="cl-row ${c.done ? "done" : ""}" ${ro ? "" : `data-clrow="${k}" data-id="${id}"`}>${ro ? "" : `<span class="cl-grip" draggable="true" data-cldrag="${k}" data-id="${id}" title="Drag to reorder">${icon("grip", 12)}</span>`}<button class="cl-box" data-act="cl-toggle" data-id="${id}" data-k="${k}" ${ro ? "disabled" : ""} aria-label="Toggle subtask">${icon("check", 10)}</button>${ed
+        ? `<textarea class="cl-edit" data-cledit="${id}" data-k="${k}" rows="1" autocomplete="off" spellcheck="false" aria-label="Edit subtask">${esc(c.text)}</textarea>`
+        : `<div class="cl-t" ${ro ? "" : `data-act="cl-edit" data-id="${id}" data-k="${k}" title="Click to edit"`}>${stepHtml(c.text)}</div>`}${ro ? "" : `<button class="icon-btn sm" data-act="cl-del" data-id="${id}" data-k="${k}" title="Remove subtask">${icon("x", 12)}</button>`}</div>`; }).join("")}
+    ${ro ? "" : `<textarea class="cl-add" data-cladd="${id}" rows="1" placeholder="${PHONE.matches ? "Add a subtask" : "Add a subtask, then Enter (Shift+Enter for a new line)"}" autocomplete="off">${esc(ui.clDraft[i.id] || "")}</textarea>`}</div></section>`;
   const msgs = (own.data?.inbox || []).filter(m => m.about === i.id);
   const evs = [...(i.notes || []).map((n, k) => ({ date: n.date || "", k, n })), ...msgs.map(m => ({ date: m.date || "", m }))].sort((a, b) => a.date.localeCompare(b.date));
   const who = by => by ? `<span class="av ${by === "Claude" ? "c" : ""}">${esc(by[0])}</span>` : `<span class="av none"></span>`;
@@ -1258,24 +1325,23 @@ function inspector() {
     <div class="icr"><button class="tog ${ask ? "on" : ""}" data-act="ask-toggle" aria-pressed="${ask}"><span class="sw"></span>For Claude</button><span class="sp"></span><button class="icon-btn sm comp-x" data-act="comp-cancel" title="Clear and close (Esc)" aria-label="Cancel">${icon("x", 14)}</button><button class="btn primary small" data-act="${ask ? "ask-send" : "add-inote"}" data-id="${id}">${ask ? "Send to Claude" : "Add Note"}</button></div></div>`;
   const done = i.status === "done", pr = prioOf(i);
   const dueN = i.due ? Math.round((parseYmd(i.due) - parseYmd(t)) / 864e5) : null;
-  const dueTxt = i.due && !idea ? (done ? "Due " + shortDay(i.due) : dueN < 0 ? "Overdue · " + shortDay(i.due) : dueN === 0 ? "Due today" : dueN === 1 ? "Due tomorrow" : "Due " + shortDay(i.due)) : "";
-  const hiP = pr === "high" && !done && !idea;
+  const dueTxt = i.due ? (done ? "Due " + shortDay(i.due) : dueN < 0 ? "Overdue · " + shortDay(i.due) : dueN === 0 ? "Due today" : dueN === 1 ? "Due tomorrow" : "Due " + shortDay(i.due)) : "";
+  const hiP = pr === "high" && !done;
   const dueCls = !done && dueN !== null && dueN <= 0 ? "hot" : hiP ? "hot" : !done && dueN !== null && dueN <= 2 ? "soon" : "";
   const chips = [
     dueTxt || hiP ? `<span class="chip c-due ${dueCls}" title="${i.due ? esc(fmtDay(i.due)) : ""}">${esc([dueTxt, hiP ? "High" : ""].filter(Boolean).join(" · "))}</span>` : "",
-    idea || rem ? `<span class="chip c-st">${kindWord(i)}${rem && i.status === "done" ? " · Done" : ""}</span>` : `<span class="chip c-st">${esc(cap(i.status || "open"))}</span>`,
+    isProject(i) ? `<span class="chip c-st">Project</span>` : "",
+    `<span class="chip c-st">${esc(cap(i.status || "open"))}</span>`,
     ro ? `<span class="chip c-st">Read-only</span>` : ""].filter(Boolean).join("");
-  const acts = ro ? "" : `<div class="iact">${idea ? "" : `<button class="btn ${done ? "outline" : "primary"} small" data-act="toggle" data-id="${id}">${icon("check", 13)} ${done ? "Reopen" : "Mark Done"}</button>`}</div>`;
+  const acts = ro ? "" : `<div class="iact"><button class="btn ${done ? "outline" : "primary"} small" data-act="toggle" data-id="${id}">${icon("check", 13)} ${done ? "Reopen" : "Mark Done"}</button></div>`;
   const noteSec = `<section class="isec inotesec"><div class="ih">Notes${evs.length ? `<span class="count">${evs.length}</span>` : ""}</div><div class="activity">${activity}${composer}</div></section>`;
-  const est = "";
-  const detOpen = !ui.collapsed.has("insp:details-shut");
   return `<div class="sheet">
     <div class="itop"><div class="ichips">${chips}</div><span class="sp"></span><button class="btn ghost small" data-act="handoff" data-id="${id}" title="Copy this task as a handoff for Gemini or a new chat">${icon("copy", 13)} Handoff</button><button class="icon-btn" data-act="insp-close" title="Close (Esc)" aria-label="Close">${icon("x", 15)}</button></div>
     <div class="ihead">${ro ? `<h2 class="ititle-ro">${esc(i.title)}</h2>` : `<textarea class="ititle" data-field="title" data-id="${id}" rows="1" spellcheck="false" aria-label="Title">${esc(i.title)}</textarea>`}${acts}</div>
-    <section class="isec idet ${detOpen ? "" : "shut"}"><button class="ih ih-tog" data-act="collapse" data-v="insp:details-shut" aria-expanded="${detOpen}">Details${icon("chevD", 13)}</button>${detOpen ? props + est : ""}</section>
-    <div class="icols"><div class="icol">${checklist}</div><div class="icol">${link}${noteSec}</div></div>
+    <section class="isec idet"><div class="ih">Details${ro ? "" : `<div class="popwrap"><button class="ih-act" data-act="pop" data-pop="details" aria-haspopup="dialog" aria-expanded="${ui.pop === "details"}">Edit</button>${ui.pop === "details" ? `<div class="pop pop-det" role="dialog" aria-label="Edit details">${taskProps(i)}<div class="pop-foot"><button class="btn" data-act="pop-close">Done</button></div></div>` : ""}</div>`}</div>${taskFacts(i)}</section>
+    ${checklist}${linkSection(i, "md")}${linkSection(i, "file")}${noteSec}
     <div class="istamp">Added ${esc(i.added || "?")} · changed ${esc(i.changed || "?")}</div>
-    ${ro ? "" : `<div class="ifoot">${idea || rem ? `<button class="btn ghost small" data-act="promote" data-id="${id}">${icon("list", 13)} Make It a Task</button>` : `<button class="btn ghost small" data-act="demote" data-id="${id}">${icon("bulb", 13)} Move to Ideas</button>`}<span class="sp"></span>
+    ${ro ? "" : `<div class="ifoot"><span class="sp"></span>
       ${ui.confirm === i.id ? `<span class="confirm">Delete this ${kindWord(i).toLowerCase()}?</span><button class="btn danger small" data-act="del-yes" data-id="${id}">Delete</button><button class="btn small" data-act="del-no">Cancel</button>` : `<button class="btn ghost small danger-t" data-act="del" data-id="${id}">Delete</button>`}</div>`}
   </div>`;
 }
@@ -1286,12 +1352,12 @@ async function copyText(text) {
   document.body.appendChild(ta); ta.select(); let ok = false; try { ok = document.execCommand("copy"); } catch {} ta.remove(); return ok;
 }
 
-function renderIdeas(ideas) {
-  const vis = ideas.filter(i => tagOk(i) && matchesQ(i)).sort((a, b) => (b.changed || "").localeCompare(a.changed || "") || a.title.localeCompare(b.title));
-  if (!vis.length) return `<div class="empty">${icon("bulb", 28)}<p>${ideas.length ? "No ideas match the filters." : "No ideas yet. Use <b>New idea</b>, or open a task and choose <b>Move to Ideas</b>."}</p></div>`;
-  return `<div class="ideas">${vis.map(i => `<article class="idea ${ui.sel === i.id ? "sel" : ""}" id="item-${esc(i.id)}" data-act="sel" data-id="${esc(i.id)}">
-    <h3>${esc(i.title)}</h3>${(i.notes || []).length ? `<p>${esc(i.notes[0].text)}</p>` : ""}
-    <div class="idea-m">${ui.tagStyle === "hide" ? "" : (i.tags || []).map(t => `<span class="tg" style="--h:${hue(t)}">${esc(t)}</span>`).join("")}${i._ro ? `<span class="src">${esc(i._src)}</span>` : ""}</div></article>`).join("")}</div>`;
+function projCard(i) {
+  const cl = i.checklist || [], n = cl.filter(c => c.done).length; return `<article class="idea ${ui.sel === i.id ? "sel" : ""}" id="item-${esc(i.id)}" data-act="sel" data-id="${esc(i.id)}">
+    <div class="pj-top"><span class="cdot" style="--sc:${sc(i.status)}"></span>${esc(tc(i.status))}<span class="sp"></span>${i.due ? dueWhen(i.due) : ""}</div>
+    <h3>${hiDot(i)}${esc(i.title)}</h3>${(i.notes || []).length ? `<p>${esc(i.notes[0].text)}</p>` : ""}
+    ${cl.length ? `<div class="pj-prog"><div class="iprog"><i style="width:${Math.round(100 * n / cl.length)}%"></i></div><span>${n}/${cl.length} subtasks</span></div>` : ""}
+    <div class="idea-m">${(i.tags || []).map(t => `<span class="tg" style="--h:${hue(t)}">${esc(t)}</span>`).join("")}${i._ro ? `<span class="src">${esc(i._src)}</span>` : ""}</div></article>`;
 }
 
 function segsFor(i) {
@@ -1328,7 +1394,7 @@ function weekRow(days, items, o) {
 
 function renderCal(items) {
   const days = calDays(), inView = new Set(days), t = today();
-  const base = items.filter(i => tagOk(i) && prioOk(i) && matchesQ(i) && (!ui.statuses.size || ui.statuses.has(i.status)) && (ui.showDone || i.status !== "done" || inView.has(i.day)));
+  const base = items.filter(i => tagOk(i) && prioOk(i) && projOk(i) && matchesQ(i) && (!ui.statuses.size || ui.statuses.has(i.status)) && (i.status !== "done" || inView.has(i.day)));
   const placed = i => days.some(d => onDay(i, d));
   const rest = base.filter(i => i.status !== "done" && !placed(i));
   const carried = rest.filter(i => i.day && i.day < t).sort(byPrio);
@@ -1337,7 +1403,7 @@ function renderCal(items) {
   const on = day => base.filter(i => onDay(i, day)).sort((a, b) => (a.status === "done") - (b.status === "done") || byPrio(a, b));
 
   const bar = `<div class="calbar">
-    <div class="seg">${[["day", "Day"], ["3day", "3 Days"], ["week", "Week"], ["month", "Month"]].map(([m, l]) => `<button class="${ui.cal === m ? "on" : ""}" data-act="calmode" data-v="${m}">${l}</button>`).join("")}</div>
+    <div class="seg">${[["day", "Day"], ["3day", "3 Days"], ["week", "Week"], ["month", "Month"]].filter(([m]) => m !== "week" || !PHONE.matches).map(([m, l]) => `<button class="${ui.cal === m ? "on" : ""}" data-act="calmode" data-v="${m}">${l}</button>`).join("")}</div>
     <div class="calnav"><button class="icon-btn" data-act="calnav" data-v="-1" title="Previous">${icon("chevL")}</button><button class="btn small" data-act="calnav" data-v="0">Today</button><button class="icon-btn" data-act="calnav" data-v="1" title="Next">${icon("chevR")}</button></div>
     <h2 class="cal-label">${esc(calLabel(days))}</h2></div>`;
   const tray = `<div class="tray" data-drop="">
@@ -1382,9 +1448,9 @@ function mini(i, where) {
   const w = where === "tray" ? whenHtml(i) : late ? dueWhen(i.due) : i.due && i.status !== "done" && i.due !== i.day ? `<span class="when due">${ghost ? "due" : "due " + esc(shortDay(i.due))}</span>` : "";
   return `<div class="mini w-${where} ${i.status === "done" ? "done" : ""} ${ghost ? "ghost-due" : ""} ${ui.sel === i.id ? "sel" : ""} ${calCls(i)}" ${i._ro ? "" : `draggable="true" data-drag="${esc(i.id)}"`} data-act="sel" data-id="${esc(i.id)}" title="${esc(i.title)}">
     <button class="check" data-act="toggle" data-id="${esc(i.id)}" ${i._ro ? "disabled" : ""} aria-label="Mark done">${icon("check", 10)}</button>
-    <div class="mbody"><div class="mt">${projSq(projOf(i))}${hiDot(i)}${esc(i.title)}</div>${w ? `<div class="mm">${w}</div>` : ""}</div></div>`;
+    <div class="mbody"><div class="mt">${hiDot(i)}${isProject(i) ? icon("folder", 11) + " " : ""}${esc(i.title)}</div>${w ? `<div class="mm">${w}</div>` : ""}</div></div>`;
 }
-const mchip = i => `<div class="mchip ${i.status === "done" ? "done" : ""} ${ui.sel === i.id ? "sel" : ""} ${calCls(i)}" ${i._ro ? "" : `draggable="true" data-drag="${esc(i.id)}"`} data-act="sel" data-id="${esc(i.id)}" title="${esc(i.title)}">${projSq(projOf(i))}<span>${esc(i.title)}</span></div>`;
+const mchip = i => `<div class="mchip ${i.status === "done" ? "done" : ""} ${ui.sel === i.id ? "sel" : ""} ${calCls(i)}" ${i._ro ? "" : `draggable="true" data-drag="${esc(i.id)}"`} data-act="sel" data-id="${esc(i.id)}" title="${esc(i.title)}">${isProject(i) ? icon("folder", 10) : ""}<span>${esc(i.title)}</span></div>`;
 
 function renderFiles() {
   if (!mdRoot.dir) return `<div class="empty">${icon("folder", 28)}<p>The Files page shows your <b>Work Folder</b> folder, read-only.<br>The page can open files there but never change them.</p><button class="btn primary" data-act="md-root">${icon("folder", 15)} Connect Work Folder folder</button></div>`;
@@ -1516,7 +1582,7 @@ function renderInbox(inbox, items) {
     .sort((a, b) => (a.status === "handled") - (b.status === "handled") || (b.date || "").localeCompare(a.date || ""));
   return `<div class="composer">
       <textarea id="m-text" placeholder="What should Claude do or know?"></textarea>
-      <div class="c-foot"><label class="c-about">About<select id="m-about" autocomplete="off"><option value="">(no specific task)</option>${allItems().filter(i => !i._ro && !i._ext && i.status !== "done").map(i => `<option value="${esc(i.id)}" ${ui.askAbout === i.id ? "selected" : ""}>${notTask(i) ? kindWord(i) + ": " : ""}${esc(i.title)}</option>`).join("")}</select></label>
+      <div class="c-foot"><label class="c-about">About<select id="m-about" autocomplete="off"><option value="">(no specific task)</option>${allItems().filter(i => !i._ro && !i._ext && i.status !== "done").map(i => `<option value="${esc(i.id)}" ${ui.askAbout === i.id ? "selected" : ""}>${isProject(i) ? kindWord(i) + ": " : ""}${esc(i.title)}</option>`).join("")}</select></label>
       <button class="btn primary" data-act="add-msg">Send to Claude</button></div></div>
     ${vis.length ? `<div class="thread">${vis.map(m => `<article class="msg ${m.status === "handled" ? "handled" : ""}">
       <div class="mrow"><span class="av">B</span><div class="nb"><div class="nw"><b>Barrett</b><span>${esc(m.date)}</span>${m.about ? `<span>re: <button class="lk" data-act="goto" data-id="${esc(m.about)}">${esc(title(m.about))}</button></span>` : ""}<span class="pill ${m.status === "handled" ? "" : "new"}">${m.status === "handled" ? "Handled" : "Waiting"}</span><span class="sp"></span>
@@ -1576,24 +1642,25 @@ function mdPanel() {
 
 async function handoff(id) {
   const i = allItems().find(x => x.id === id); if (!i) return;
-  const L = [`# ${i.title}`, "", `- ${isIdea(i) ? "Idea" : "Task"} · status ${i.status} · priority ${i.priority || "normal"}`];
+  const L = [`# ${i.title}`, "", `- ${kindWord(i)} · status ${i.status} · priority ${i.priority || "normal"}`];
   if ((i.tags || []).length) L.push(`- Tags: ${i.tags.join(", ")}`);
   if (i.day) L.push(`- Planned for ${fmtDay(i.day)} (${i.day})`);
   if (i.due) L.push(`- Due ${fmtDay(i.due)} (${i.due})`);
   if (i.repeat) L.push(`- Repeats: ${REPEATS[i.repeat] || i.repeat}`);
   L.push(`- Added ${i.added || "?"}, last changed ${i.changed || "?"}`);
-  if (i.link) L.push(`- Linked file: ${i.link} (path relative to Data Stuff/Claude)`);
-  if ((i.checklist || []).length) L.push("", "## Checklist", ...i.checklist.map(c => `- [${c.done ? "x" : " "}] ${c.text}`));
+  for (const p of mdLinks(i)) L.push(`- Markdown file: ${p} (path relative to Data Stuff/Claude)`);
+  for (const p of fileLinks(i)) L.push(`- Linked file: ${p} (path relative to the Dropbox folder)`);
+  if ((i.checklist || []).length) L.push("", "## Subtasks", ...i.checklist.map(c => `- [${c.done ? "x" : " "}] ${c.text}`));
   if ((i.notes || []).length) L.push("", "## Notes", ...i.notes.map(n => `- ${n.date}${n.by ? " (" + n.by + ")" : ""}: ${n.text}`));
   const msgs = (own.data?.inbox || []).filter(m => m.about === i.id);
   if (msgs.length) L.push("", "## Messages with Claude", ...msgs.flatMap(m => [`- ${m.date}, Barrett: ${m.text}`, ...(m.reply ? [`  - ${m.replied || ""}, Claude: ${m.reply}`] : [])]));
-  if (i.link && mdRoot.dir && !mdRoot.needsReconnect) {
+  if (mdRoot.dir && !mdRoot.needsReconnect) for (const lk of mdLinks(i)) {
     try {
-      const parts = i.link.split("/").filter(Boolean);
+      const parts = lk.split("/").filter(Boolean);
       const f = await (await (await dirAt(parts.slice(0, -1).join("/"))).getFileHandle(parts[parts.length - 1])).getFile();
       const text = f.size > MAX_VIEW_BYTES ? await f.slice(0, MAX_VIEW_BYTES).text() : await f.text();
-      L.push("", `## Contents of ${i.link}${f.size > MAX_VIEW_BYTES ? " (first " + Math.round(MAX_VIEW_BYTES / 1000) + " KB)" : ""}`, "", text);
-    } catch (e) { L.push("", `(Couldn't read ${i.link}: ${e.message})`); }
+      L.push("", `## Contents of ${lk}${f.size > MAX_VIEW_BYTES ? " (first " + Math.round(MAX_VIEW_BYTES / 1000) + " KB)" : ""}`, "", text);
+    } catch (e) { L.push("", `(Couldn't read ${lk}: ${e.message})`); }
   }
   const text = L.join("\n");
   if (await copyText(text)) return toast(`Handoff copied (${Math.max(1, Math.round(text.length / 1000))} KB)`);
@@ -1612,9 +1679,9 @@ const slipBadge = i => (i.slips || 0) >= SLIP_MIN ? `<span class="tc-slip" title
 const slip = () => {};
 function rowCtx(i) {
   const done = i.status === "done", cl = i.checklist || [], clDone = cl.filter(c => c.done).length, nextStep = cl.find(c => !c.done);
-  const nN = (i.notes || []).length, nM = (i.messages || []).length, nF = (i.files || []).length + (i.link ? 1 : 0);
+  const nN = (i.notes || []).length, nM = (i.messages || []).length, nF = mdLinks(i).length + fileLinks(i).length;
   const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
-  const ctx = [cl.length ? `<span>${clDone}/${cl.length} steps</span>` : "", nM ? `<span>${plural(nM, "message")}</span>` : "", nF ? `<span>${plural(nF, "file")}</span>` : "", nN ? `<span>${plural(nN, "note")}</span>` : "", !done ? slipBadge(i) : ""].filter(Boolean).join("");
+  const ctx = [cl.length ? `<span>${clDone}/${cl.length} subtasks</span>` : "", nM ? `<span>${plural(nM, "message")}</span>` : "", nF ? `<span>${plural(nF, "file")}</span>` : "", nN ? `<span>${plural(nN, "note")}</span>` : "", !done ? slipBadge(i) : ""].filter(Boolean).join("");
   return { ctx, nextStep: done ? null : nextStep };
 }
 function todayCard(i, mode = "plan") {
@@ -1629,10 +1696,10 @@ function todayCard(i, mode = "plan") {
     : mode === "over" ? toToday
     : mode === "next" ? ""
     : "";
-  return `<article class="trow ${done ? "done" : ""} ${ui.sel === i.id ? "sel" : ""} ${i.priority === "high" && !done ? "hi" : ""}" id="item-${id}" ${canDrag ? `data-tcrow="${id}"` : ""}>
+  return `<article class="trow ${hasCl ? "has-sub" : ""} ${done ? "done" : ""} ${ui.sel === i.id ? "sel" : ""} ${i.priority === "high" && !done ? "hi" : ""}" id="item-${id}" data-act="rowexp" data-id="${id}" ${canDrag ? `data-tcrow="${id}"` : ""}>
     ${canDrag ? `<span class="tc-grip" draggable="true" data-tcdrag="${id}" title="Drag to reorder">${icon("grip", 12)}</span>` : `<span class="tc-grip-sp"></span>`}<button class="check" data-act="toggle" data-id="${id}" ${ro ? "disabled" : ""} aria-label="Mark done">${icon("check", 11)}</button>
-    <button class="tr-main" data-act="sel" data-id="${id}" aria-pressed="${ui.sel === i.id}"><span class="tr-t">${esc(i.title)}</span>${projLine ? `<span class="tr-p">${projLine}</span>` : ""}${ctx ? `<span class="tr-c">${ctx}</span>` : ""}</button>
-    <div class="tr-r">${right ? `<div class="tr-due">${right}</div>` : ""}${acts ? `<div class="tc-acts">${acts}</div>` : ""}</div>${hasCl ? `<button class="t-exp r-exp ${ui.tExp.has(i.id) ? "open" : ""}" data-act="texp" data-id="${id}" aria-expanded="${ui.tExp.has(i.id)}" title="${ui.tExp.has(i.id) ? "Hide" : "Show"} steps">${icon("chevD", 14)}</button>` : `<span class="r-exp-sp"></span>`}${hasCl && ui.tExp.has(i.id) ? stepsBlock(i, "tr-steps") : ""}</article>`;
+    <div class="tr-main"><button class="tr-t" data-act="sel" data-id="${id}" aria-pressed="${ui.sel === i.id}">${esc(i.title)}${kindTag(i)}</button>${projLine ? `<span class="tr-p">${projLine}</span>` : ""}${ctx ? `<span class="tr-c">${ctx}</span>` : ""}</div>
+    <div class="tr-r">${right ? `<div class="tr-due">${right}</div>` : ""}${acts ? `<div class="tc-acts">${acts}</div>` : ""}</div>${hasCl ? `<button class="t-exp r-exp ${ui.tExp.has(i.id) ? "open" : ""}" data-act="texp" data-id="${id}" aria-expanded="${ui.tExp.has(i.id)}" title="${ui.tExp.has(i.id) ? "Hide" : "Show"} subtasks">${icon("chevD", 14)}</button>` : `<span class="r-exp-sp"></span>`}${hasCl && ui.tExp.has(i.id) ? stepsBlock(i, "tr-steps") : ""}</article>`;
 }
 function todayLeft(tasks) {
   return tasks.filter(i => i.status !== "done" && weekSpot(i) && tagOk(i) && matchesQ(i)).length;
@@ -1646,41 +1713,34 @@ function weekSpot(i) {
   return placeIn(i, t, weekEndOf(t)) || (i.day && i.day < t ? "started" : "");
 }
 function todayPlanOf(tasks) {
-  const t = today(), ok = i => tagOk(i) && matchesQ(i);
+  const t = today(), ok = i => tagOk(i) && prioOk(i) && projOk(i) && statusOk(i) && matchesQ(i);
   const byDueT = (a, b) => (a.due || "9999").localeCompare(b.due || "9999") || a.title.localeCompare(b.title);
   const order = ui.planOrder?.d === t ? ui.planOrder.ids : [], pos = i => { const k = order.indexOf(i.id); return k < 0 ? 1e9 : k; };
   const onPlan = i => weekSpot(i) === t && (i.status !== "done" || doneDay(i) === t);
   return tasks.filter(i => onPlan(i) && ok(i)).sort((a, b) => (a.status === "done") - (b.status === "done") || hiFirst(a, b) || pos(a) - pos(b) || byDueT(a, b));
 }
-function daysDrop(tasks) {
-  const t = today(), sun = addDays(t, -parseYmd(t).getDay()), on = ui.view === "list" ? ui.dueDays : new Set();
-  const days = [...Array(7)].map((_, k) => { const d = addDays(sun, k); return { d, dt: parseYmd(d), n: tasks.filter(i => i.status !== "done" && i.due === d && tagOk(i)).length }; });
-  const total = days.reduce((s, x) => s + x.n, 0), picked = days.filter(x => on.has(x.d));
-  const label = !picked.length ? "This Week" : picked.length <= 3 ? picked.map(x => x.dt.toLocaleDateString("en-US", { weekday: "short" })).join(", ") : picked.length + " Days";
-  const pop = ui.pop === "days" ? `<div class="pop pop-days" role="listbox" aria-multiselectable="true">
-    <div class="pop-sec">Tasks due this week</div>
-    ${days.map(x => `<button class="dd-row ${on.has(x.d) ? "on" : ""} ${x.d === t ? "today" : ""}" data-act="due-day" data-v="${x.d}" role="option" aria-selected="${on.has(x.d)}"><span class="dd-box">${icon("check", 11)}</span><span class="dd-l">${esc(x.dt.toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric" }))}${x.d === t ? ` <em>today</em>` : ""}</span><span class="dd-n ${x.n ? "" : "zero"} ${x.d < t && x.n ? "late" : ""}">${x.n}</span></button>`).join("")}
-    <div class="pop-foot"><button class="btn ghost" data-act="due-day-clear">All Days</button><button class="btn" data-act="pop-close">Done</button></div></div>` : "";
-  return `<div class="popwrap"><button class="bn-dd ${picked.length ? "has" : ""} ${ui.pop === "days" ? "open" : ""}" data-act="pop" data-pop="days" title="Open tasks due each day this week. Tick days to see those tasks on Tasks." aria-haspopup="listbox" aria-expanded="${ui.pop === "days"}"><span class="bn-full">${esc(label)}</span><span class="bn-short">${esc(picked.length ? label : "Week")}</span><span class="bn-dd-n">${total}</span>${icon("chevD", 12)}</button>${pop}</div>`;
+function weekDays() {
+  const t = today(), end = weekEndOf(t);
+  return ui.wkOff === 1 ? [...Array(7)].map((_, k) => addDays(end, k + 1)) : [...Array(Math.round((parseYmd(end) - parseYmd(t)) / 864e5) + 1)].map((_, k) => addDays(t, k));
 }
+function weekPlace() { const d = weekDays(); return ui.wkOff === 1 ? i => placeIn(i, d[0], d[6]) : weekSpot; }
 function todayBanner(tasks) {
-  const t = today(), dt0 = parseYmd(t), nxt = ui.wkOff === 1;
-  const dateLine = dt0.toLocaleDateString("en-US", { weekday: "short", day: "numeric", month: "short" }).replace(/,/g, "");
-  const wkNav = `<button class="nav-back wk-nav" data-act="wk-off" data-v="${nxt ? 0 : 1}" title="${nxt ? "Back to This Week" : "Next Week"}" aria-label="${nxt ? "Back to This Week" : "Show Next Week"}">${icon(nxt ? "chevL" : "chevR", 16)}</button>`;
-  const modes = `<div class="seg">${[["table", "Table"], ["list", "List"]].map(([m, l]) => `<button class="${ui.wkMode === m ? "on" : ""}" data-act="wk-mode" data-v="${m}">${l}</button>`).join("")}</div>`;
-  return `<header class="td-banner pg-banner pg-today">${backBtn()}<div class="tb-title"><div class="td-date">${esc(dateLine)}</div><h1 class="page-title">${nxt ? "Next Week" : "This Week"}</h1></div>${wkNav}
-    ${tbActions(tasks, [], daysDrop(tasks) + modes, false, true, 0, "")}</header>`;
+  const dateLine = parseYmd(today()).toLocaleDateString("en-US", { weekday: "short", day: "numeric", month: "short" }).replace(/,/g, "");
+  return `<header class="td-banner pg-banner pg-today">${backBtn()}<div class="tb-title"><div class="td-date">${esc(dateLine)}</div><h1 class="page-title">${ui.wkOff === 1 ? "Next Week" : "This Week"}</h1></div>
+    ${tbActions(tasks, [], true, true)}</header>`;
 }
 function renderToday(tasks) {
   const t = today();
-  const ok = i => tagOk(i) && matchesQ(i);
+  const ok = i => tagOk(i) && prioOk(i) && projOk(i) && statusOk(i) && matchesQ(i);
+  const dayOn = d => !ui.dueDays.size || ui.dueDays.has(d);
   const byDueT = (a, b) => hiFirst(a, b) || (a.due || "9999").localeCompare(b.due || "9999") || a.title.localeCompare(b.title);
-  const plan = todayPlanOf(tasks);
+  const plan = dayOn(t) ? todayPlanOf(tasks) : [];
   const doneN = plan.filter(i => i.status === "done").length, left = plan.filter(i => i.status !== "done");
   const nxt = ui.wkOff === 1, end = weekEndOf(t);
-  const openAt = k => nxt ? [] : tasks.filter(i => i.status !== "done" && weekSpot(i) === k && ok(i)).sort(byDueT);
+  const openAt = k => nxt || ui.dueDays.size ? [] : tasks.filter(i => i.status !== "done" && weekSpot(i) === k && ok(i)).sort(byDueT);
   const overdue = openAt("over"), started = openAt("started");
   const days = nxt ? [...Array(7)].map((_, k) => addDays(end, k + 1)) : [...Array(Math.max(0, Math.round((parseYmd(end) - parseYmd(t)) / 864e5)))].map((_, k) => addDays(t, k + 1));
+  const showDays = days.filter(dayOn);
   const spot = i => nxt ? placeIn(i, days[0], days[6]) : weekSpot(i);
   const onDate = d => tasks.filter(i => spot(i) === d && (i.status !== "done" || doneDay(i) === t) && ok(i)).sort((a, b) => (a.status === "done") - (b.status === "done") || byDueT(a, b));
   let wrap = "";
@@ -1703,13 +1763,13 @@ function renderToday(tasks) {
   const projRows = (list, mode) => list.map(i => todayCard(i, mode)).join("");
   const overSec = overdue.length ? `<section class="td-sec over">${secHead("over", "Overdue", overdue.length, "", overdue)}
     ${ui.collapsed.has("today:sec-over") ? "" : projRows(overdue, "over")}</section>` : "";
-  const todaySec = nxt ? "" : `<section class="td-sec today">${secHead("today", "Today", left.length, doneN ? doneN + " done" : "", left)}${ui.collapsed.has("today:sec-today") ? "" : plan.length ? projRows(plan, "plan") : `<div class="faint td-sec-none">Nothing planned or due today.</div>`}</section>`;
+  const todaySec = nxt || !dayOn(t) ? "" : `<section class="td-sec today">${secHead("today", "Today", left.length, doneN ? doneN + " done" : "", left)}${ui.collapsed.has("today:sec-today") ? "" : plan.length ? projRows(plan, "plan") : `<div class="faint td-sec-none">Nothing planned or due today.</div>`}</section>`;
   const daySec = d => { const its = onDate(d); return `<section class="td-sec next">${secHead(d, esc(dayLabel(d)), its.filter(i => i.status !== "done").length, "", its)}${ui.collapsed.has("today:sec-" + d) ? "" : its.length ? projRows(its, "next") : `<div class="faint td-sec-none">Nothing planned or due.</div>`}</section>`; };
   const startSec = started.length ? `<section class="td-sec next">${secHead("started", "Started", started.length, "", started)}${ui.collapsed.has("today:sec-started") ? "" : projRows(started, "next")}</section>` : "";
   let planCol;
-  if (ui.wkMode === "list") planCol = `<div class="td-plan">${wrap}${overSec}${todaySec}${startSec}${days.map(daySec).join("")}</div>`;
+  if (listMode(ui.wkMode) === "list") planCol = `<div class="td-plan">${wrap}${overSec}${todaySec}${startSec}${showDays.map(daySec).join("")}</div>`;
   else {
-    const groups = [...(overdue.length ? [["wk-over", "Overdue", overdue]] : []), ...(nxt ? [] : [["wk-today", "Today", plan]]), ...(started.length ? [["wk-started", "Started", started]] : []), ...days.map(d => ["wk-" + d, dayLabel(d), onDate(d)])];
+    const groups = [...(overdue.length ? [["wk-over", "Overdue", overdue]] : []), ...(nxt || !dayOn(t) ? [] : [["wk-today", "Today", plan]]), ...(started.length ? [["wk-started", "Started", started]] : []), ...showDays.map(d => ["wk-" + d, dayLabel(d), onDate(d)])];
     planCol = `<div class="td-plan td-table">${wrap}${tableView(groups.map(([k, n, l]) => [k, n, "", [...l].sort(sortShown)]))}</div>`;
   }
 
@@ -1721,18 +1781,18 @@ function renderToday(tasks) {
       <p class="q">${esc(m.text)}</p><p>${esc(m.reply)}</p></div></div>`).join("")}</div></section>` : "";
   const wait = waiting ? `<div class="banner soft">${icon("inbox", 15)} ${waiting} message${waiting > 1 ? "s" : ""} waiting for Claude. In Claude Code, say <b>"check the tracker inbox"</b>.</div>` : "";
   const stripOpen = !ui.collapsed.has("today:strip-shut");
-  const weekStart = addDays(t, -parseYmd(t).getDay()), weekEnd = addDays(weekStart, 6);
-  const fmtShort = s => parseYmd(s).toLocaleDateString("en-US", { month: "short", day: "numeric" });
-  const live = tasks.filter(i => i.status !== "done" && tagOk(i));
-  const strip = `<section class="td-strip ${stripOpen ? "" : "shut"}"><button class="gh" data-act="collapse" data-v="today:strip-shut" aria-expanded="${stripOpen}"><h2>This Week</h2><span class="hint">${esc(fmtShort(weekStart))} – ${esc(fmtShort(weekEnd))}</span>${icon("chevD", 14)}</button>
-    ${stripOpen ? `<div class="strip">${[0].map(off => {
-      const wk = [...Array(7)].map((_, k) => addDays(weekStart, off + k));
+  const mon = parseYmd(nxt ? days[0] : t), m1 = new Date(mon.getFullYear(), mon.getMonth(), 1), mEnd = new Date(mon.getFullYear(), mon.getMonth() + 1, 0);
+  const first = addDays(ymd(m1), -m1.getDay()), nWeeks = Math.ceil((m1.getDay() + mEnd.getDate()) / 7);
+  const live = tasks.filter(i => i.status !== "done" && ok(i));
+  const strip = `<section class="td-strip ${stripOpen ? "" : "shut"}"><button class="gh" data-act="collapse" data-v="today:strip-shut" aria-expanded="${stripOpen}"><h2>${esc(mon.toLocaleDateString("en-US", { month: "long", year: "numeric" }))}</h2>${icon("chevD", 14)}</button>
+    ${stripOpen ? `<div class="strip" style="--weeks:${nWeeks}"><div class="mheads">${["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map(d => `<div class="mhead">${d}</div>`).join("")}</div>${[...Array(nWeeks)].map((_, w) => {
+      const wk = [...Array(7)].map((_, k) => addDays(first, w * 7 + k));
       return weekRow(wk, live.filter(i => wk.some(d => onDay(i, d))), {
-        cls: "wk-strip", max: 4,
-        cellCls: d => d === t ? "today" : d < t ? "past" : "",
-        head: (d, n) => { const dt = parseYmd(d); return `<button class="sdn" data-act="strip-day" data-v="${d}" title="Open this day in the calendar"><b>${dt.getDate()}</b>${dt.toLocaleDateString("en-US", { weekday: "short" })}${n ? `<span class="sn">${n}</span>` : ""}</button>`; },
+        cls: "wk-strip wk-mon", max: 3,
+        cellCls: d => `${d === t ? "today" : d < t ? "past" : ""} ${parseYmd(d).getMonth() !== mon.getMonth() ? "other" : ""}`,
+        head: d => `<button class="sdn" data-act="strip-day" data-v="${d}" title="Open this day in the calendar" aria-label="${esc(fmtDay(d))}"><b>${parseYmd(d).getDate()}</b></button>`,
         bar: (i, sg) => `<button class="sev ${sg.kind === "due" ? "due" : ""} ${calCls(i)}" data-act="sel" data-id="${esc(i.id)}" title="${esc(i.title)}"><i></i><span>${esc(i.title)}</span></button>`,
-        more: (d, n) => `<span class="smore">+${n} more</span>`
+        more: (d, n) => `<button class="smore" data-act="strip-day" data-v="${d}">+${n}<span> more</span></button>`
       });
     }).join("")}</div>` : ""}</section>`;
   todaySide = strip;
@@ -1742,6 +1802,9 @@ let todaySide = "";
 
 const PHONE = matchMedia("(max-width: 640px)");
 PHONE.addEventListener?.("change", () => render());
+const PH_PAGES = [["today", "This Week", "sun"], ["list", "Tasks", "list"], ["projects", "Projects", "folder"], ["cal", "Calendar", "calendar"]];
+const phoneTabs = (tasks, ideas) => { const n = { today: todayLeft(listPick(tasks)), list: listPick(tasks).filter(i => i.status !== "done").length, projects: ideas.filter(i => i.status !== "done").length };
+  return `<nav class="ph-tabs" aria-label="Main pages">${PH_PAGES.map(([v, l, ic]) => `<button data-act="view" data-v="${v}" ${ui.view === v ? `class="on" aria-current="page"` : ""}><span class="pt-i">${icon(ic, 22)}</span><span>${l}</span>${n[v] ? `<b aria-label="${n[v]} open">${n[v]}</b>` : ""}</button>`).join("")}</nav>`; };
 const ph = { seg: "agenda", search: false, doneOpen: false, ed: null };
 const PH_FIELDS = ["title", "status", "priority", "tags", "day", "due", "repeat", "kind", "checklist"];
 const clone = o => JSON.parse(JSON.stringify(o));
@@ -1754,7 +1817,7 @@ function phDay(s) {
 const phLow = s => /^(Today|Tomorrow|Yesterday)$/.test(s) ? s.toLowerCase() : s;
 const phTag = t => `<span class="ph-tag" style="--h:${hue(t)}">${esc(t)}</span>`;
 function phWhen(i, noDay) {
-  if (i.status === "done" || isIdea(i)) return "";
+  if (i.status === "done") return "";
   const t = today();
   if (i.due && i.due < t) { const n = Math.round((parseYmd(t) - parseYmd(i.due)) / 864e5); return `<span class="ph-when due">Overdue ${n} day${n === 1 ? "" : "s"}</span>`; }
   if (i.due === t) return `<span class="ph-when due">Due today</span>`;
@@ -1778,7 +1841,7 @@ function phSec(key, title, sub, list, o = {}) {
   return `<section class="ph-sec" id="ph-${key}"><div class="ph-sh"><h2 class="${o.late ? "late" : ""}">${esc(title)}${sub ? `<small>${esc(sub)}</small>` : ""}</h2><span>${list.length}</span></div>${list.map(i => phRow(i, o)).join("")}</section>`;
 }
 function phAgenda() {
-  const t = today(), tasks = allItems().filter(i => !isIdea(i));
+  const t = today(), tasks = allItems();
   const live = tasks.filter(i => i.status !== "done" && matchesQ(i));
   const days = [...Array(7)].map((_, n) => addDays(t, n));
   const spot = i => i.due && i.due < t ? "late" : placeIn(i, t, days[6]) || (i.day && i.day < t ? "started" : placeIn(i, t, "9999") ? "later" : "nodate");
@@ -1796,19 +1859,18 @@ function phAgenda() {
   if (!live.length && !done.length) html += ui.q ? `<p class="ph-empty"><b>No tasks match “${esc(ui.q)}”.</b>Try a shorter word.</p>` : `<p class="ph-empty"><b>All clear.</b>Tap + to add a task.</p>`;
   return banners() + load + html;
 }
-function phIdeas() {
-  const list = allItems().filter(i => isIdea(i) && matchesQ(i)).sort((a, b) => (b.changed || "").localeCompare(a.changed || "") || a.title.localeCompare(b.title));
-  if (!list.length) return banners() + `<p class="ph-empty"><b>${ui.q ? `No ideas match “${esc(ui.q)}”.` : "No ideas yet."}</b>${ui.q ? "Try a shorter word." : "Tap + to save one. Ideas stay here until you make them tasks."}</p>`;
-  return banners() + `<div class="ph-sh"><h2>Ideas</h2><span>${list.length}</span></div>` + list.map(i =>
-    `<button class="ph-idea" data-act="ph-open" data-id="${esc(i.id)}"><span class="ph-t">${esc(i.title)}</span>${(i.notes || []).length ? `<p>${esc(i.notes[0].text)}</p>` : ""}<span class="ph-m">${(i.tags || []).map(phTag).join("")}${phSteps(i)}</span></button>`).join("")
-    + `<p class="ph-empty">Open an idea and switch its type to Task when you're ready to do it.</p>`;
+function phProjects() {
+  const list = allItems().filter(i => isProject(i) && i.status !== "done" && matchesQ(i)).sort((a, b) => (b.changed || "").localeCompare(a.changed || "") || a.title.localeCompare(b.title));
+  if (!list.length) return banners() + `<p class="ph-empty"><b>${ui.q ? `No projects match “${esc(ui.q)}”.` : "No projects yet."}</b>${ui.q ? "Try a shorter word." : "Tap + to add one."}</p>`;
+  return banners() + `<div class="ph-sh"><h2>Projects</h2><span>${list.length}</span></div>` + list.map(i =>
+    `<button class="ph-idea" data-act="ph-open" data-id="${esc(i.id)}"><span class="ph-t">${esc(i.title)}</span>${(i.notes || []).length ? `<p>${esc(i.notes[0].text)}</p>` : ""}<span class="ph-m">${esc(tc(i.status))}${(i.tags || []).map(phTag).join("")}${phSteps(i)}</span></button>`).join("");
 }
 function phInbox() {
   const title = id => allItems().find(i => i.id === id)?.title;
   const q = ui.q.toLowerCase();
   const msgs = own.data.inbox.filter(m => !q || [m.text, m.reply].join(" ").toLowerCase().includes(q))
     .sort((a, b) => (a.status === "handled") - (b.status === "handled") || (b.date || "").localeCompare(a.date || ""));
-  const opts = allItems().filter(i => !i._ro && i.status !== "done").map(i => `<option value="${esc(i.id)}">${isIdea(i) ? "Idea: " : ""}${esc(i.title)}</option>`).join("");
+  const opts = allItems().filter(i => !i._ro && i.status !== "done").map(i => `<option value="${esc(i.id)}">${isProject(i) ? "Project: " : ""}${esc(i.title)}</option>`).join("");
   return banners() + `<div class="ph-compose"><label for="m-text">Message Claude</label><textarea id="m-text" placeholder="Ask something or leave a note for the next session"></textarea>
       <select id="m-about" aria-label="About a task" autocomplete="off"><option value="">Not about a specific task</option>${opts}</select>
       <div class="ph-row-end"><span class="ph-hint">Claude reads these when you say “check the tracker inbox”.</span><button class="ph-btn" data-act="add-msg">Send to Claude</button></div></div>`
@@ -1817,19 +1879,19 @@ function phInbox() {
 }
 function phoneHtml() {
   const nNew = own.data.inbox.filter(m => m.status !== "handled").length;
-  const head = { agenda: "Tasks", ideas: "Ideas", claude: "For Claude" }[ph.seg];
-  const body = ph.seg === "ideas" ? phIdeas() : ph.seg === "claude" ? phInbox() : phAgenda();
+  const head = { agenda: "Tasks", projects: "Projects", claude: "For Claude" }[ph.seg];
+  const body = ph.seg === "projects" ? phProjects() : ph.seg === "claude" ? phInbox() : phAgenda();
   return `<header class="ph-hdr">
       <div class="ph-top"><h1>${head}</h1><button class="ph-hbtn" data-act="ph-search" aria-pressed="${ph.search}" aria-label="Search">${icon("search", 18)}</button><button class="ph-hbtn" data-act="theme" aria-label="Switch light and dark">${icon(isDark() ? "sun" : "moon", 17)}</button></div>
       ${ph.search ? `<input id="q" class="ph-q" type="search" placeholder="Search" value="${esc(ui.q)}" autocomplete="off" aria-label="Search">` : ""}
-      <div class="ph-seg" role="group" aria-label="Show">${[["agenda", "Agenda"], ["ideas", "Ideas"], ["claude", "For Claude"]].map(([k, l]) => `<button data-act="ph-seg" data-v="${k}" aria-pressed="${ph.seg === k}">${l}${k === "claude" && nNew ? `<span class="ph-n">${nNew}</span>` : ""}</button>`).join("")}</div>
+      <div class="ph-seg" role="group" aria-label="Show">${[["agenda", "Agenda"], ["projects", "Projects"], ["claude", "For Claude"]].map(([k, l]) => `<button data-act="ph-seg" data-v="${k}" aria-pressed="${ph.seg === k}">${l}${k === "claude" && nNew ? `<span class="ph-n">${nNew}</span>` : ""}</button>`).join("")}</div>
     </header>
     <main class="ph-view">${body}</main>
-    ${ph.seg !== "claude" ? `<button class="ph-fab" data-act="ph-add" aria-label="${ph.seg === "ideas" ? "Add idea" : "Add task"}">${icon("plus", 24)}</button>` : ""}
+    ${ph.seg !== "claude" ? `<button class="ph-fab" data-act="ph-add" aria-label="${ph.seg === "projects" ? "Add project" : "Add task"}">${icon("plus", 24)}</button>` : ""}
     ${ph.ed ? `<section class="ph-sheet ${ph.ed.anim ? "enter" : ""}" role="dialog" aria-modal="true" aria-label="${esc(phEdTitle())}">${phEditor()}</section>` : ""}`;
 }
 
-const phEdTitle = () => `${ph.ed.mode === "add" ? "New" : "Edit"} ${isIdea(ph.ed.d) ? "idea" : "task"}`;
+const phEdTitle = () => `${ph.ed.mode === "add" ? "New" : "Edit"} ${isProject(ph.ed.d) ? "project" : "task"}`;
 function phChips(f, opts, cur, label) {
   return `<div class="ph-chips" role="group" aria-label="${label}">${opts.map(([v, l, dot]) =>
     `<button type="button" class="ph-chip" data-act="ed" data-f="${f}" data-v="${esc(v)}" aria-pressed="${v === cur}">${dot ? `<i class="ph-dot" style="--c:${sc(v)}"></i>` : ""}${esc(l)}</button>`).join("")}</div>`;
@@ -1840,32 +1902,32 @@ function phDateField(f, none) {
     + `<label class="ph-other">Other date <input type="date" data-ed-date="${f}" value="${other ? esc(cur) : ""}" autocomplete="off"></label>`;
 }
 function phEditor() {
-  const e = ph.ed, d = e.d, idea = isIdea(d), add = e.mode === "add", cl = d.checklist || [];
+  const e = ph.ed, d = e.d, proj = isProject(d), add = e.mode === "add", cl = d.checklist || [];
   const tags = [...new Set([...allItems().flatMap(i => i.tags || []), ...(d.tags || [])])].sort();
   const blk = (h, inner, cls = "") => `<div class="ph-field ${cls}"><h3>${h}</h3>${inner}</div>`;
   return `<div class="ph-edbar"><button class="ph-cancel" data-act="ed-cancel">Cancel</button><h2>${esc(phEdTitle())}</h2><button class="ph-btn" data-act="ed-save">${add ? "Add" : "Save"}</button></div>
     <div class="ph-ed-body">
-      <div class="ph-field"><input id="ed-title" class="ph-title" data-ed-text="title" value="${esc(d.title)}" placeholder="${idea ? "What's the idea?" : "What needs doing?"}" aria-label="Title" autocomplete="off">${e.err ? `<p class="ph-err">Add a title to save it.</p>` : ""}</div>
-      ${blk("Type", phChips("kind", [["task", "Task"], ["idea", "Idea"]], idea ? "idea" : "task", "Type"))}
-      ${idea ? "" : blk("Status", phChips("status", STATUSES.map(s => [s, cap(s), 1]), d.status, "Status"))}
-      ${idea ? "" : blk("Do on", phDateField("day", "No date"))}
-      ${idea ? "" : blk("Due", phDateField("due", "No deadline"))}
-      ${idea ? "" : blk("Priority", phChips("priority", PRIOS.map(p => [p, cap(p)]), d.priority || "normal", "Priority"))}
-      ${idea ? "" : blk("Repeats", `<select class="ph-select" data-ed="repeat" aria-label="Repeats" autocomplete="off">${Object.entries(REPEATS).map(([k, v]) => `<option value="${k}" ${(d.repeat || "") === k ? "selected" : ""}>${v}</option>`).join("")}</select>`)}
+      <div class="ph-field"><input id="ed-title" class="ph-title" data-ed-text="title" value="${esc(d.title)}" placeholder="${proj ? "Project name" : "What needs doing?"}" aria-label="Title" autocomplete="off">${e.err ? `<p class="ph-err">Add a title to save it.</p>` : ""}</div>
+      ${blk("Type", phChips("kind", [["task", "Task"], ["project", "Project"]], proj ? "project" : "task", "Type"))}
+      ${blk("Status", phChips("status", STATUSES.map(s => [s, cap(s), 1]), d.status, "Status"))}
+      ${blk("Do on", phDateField("day", "No date"))}
+      ${blk("Due", phDateField("due", "No deadline"))}
+      ${blk("Priority", phChips("priority", PRIOS.map(p => [p, cap(p)]), d.priority || "normal", "Priority"))}
+      ${blk("Repeats", `<select class="ph-select" data-ed="repeat" aria-label="Repeats" autocomplete="off">${Object.entries(REPEATS).map(([k, v]) => `<option value="${k}" ${(d.repeat || "") === k ? "selected" : ""}>${v}</option>`).join("")}</select>`)}
       ${blk("Tags", `<div class="ph-chips ph-wrap" role="group" aria-label="Tags">${tags.map(t => `<button type="button" class="ph-chip" data-act="ed-tag" data-v="${esc(t)}" aria-pressed="${(d.tags || []).includes(t)}">${esc(t)}</button>`).join("")}<button type="button" class="ph-chip ph-newtag" data-act="ed-newtag">+ New tag</button></div>
         ${e.tagOpen ? `<div class="ph-inline"><input id="ed-tagname" data-ed-text="tag" value="${esc(e.tag)}" placeholder="New tag name" aria-label="New tag name" autocomplete="off" maxlength="30"><button class="ph-btn quiet" data-act="ed-addtag">Add</button></div>` : ""}`)}
-      ${blk(`Checklist${cl.length ? `<span>${cl.filter(c => c.done).length} of ${cl.length}</span>` : ""}`,
-        (cl.length ? cl.map((c, k) => `<div class="ph-step ${c.done ? "done" : ""}"><button class="ph-box" data-act="ed-stoggle" data-k="${k}" aria-pressed="${!!c.done}" aria-label="Done: ${esc(c.text)}">${icon("check", 11)}</button><span>${esc(c.text)}</span><button class="ph-rm" data-act="ed-rmstep" data-k="${k}" aria-label="Remove step: ${esc(c.text)}">${icon("x", 14)}</button></div>`).join("") : `<p class="ph-none">No steps yet.</p>`)
-        + `<div class="ph-inline"><input id="ed-step" data-ed-text="step" value="${esc(e.step)}" placeholder="Add a step" aria-label="Add a step" autocomplete="off"><button class="ph-btn quiet" data-act="ed-addstep">Add</button></div>`)}
+      ${blk(`Subtasks${cl.length ? `<span>${cl.filter(c => c.done).length} of ${cl.length}</span>` : ""}`,
+        (cl.length ? cl.map((c, k) => `<div class="ph-step ${c.done ? "done" : ""}"><button class="ph-box" data-act="ed-stoggle" data-k="${k}" aria-pressed="${!!c.done}" aria-label="Done: ${esc(c.text)}">${icon("check", 11)}</button><span>${esc(c.text)}</span><button class="ph-rm" data-act="ed-rmstep" data-k="${k}" aria-label="Remove subtask: ${esc(c.text)}">${icon("x", 14)}</button></div>`).join("") : `<p class="ph-none">No subtasks yet.</p>`)
+        + `<div class="ph-inline"><input id="ed-step" data-ed-text="step" value="${esc(e.step)}" placeholder="Add a subtask" aria-label="Add a subtask" autocomplete="off"><button class="ph-btn quiet" data-act="ed-addstep">Add</button></div>`)}
       ${blk("Notes", ((d.notes || []).length ? d.notes.map(n => `<div class="ph-note ${n.by === "Claude" ? "c" : ""}"><b>${esc(n.by || "Note")}${n.date ? `<span>${esc(n.date)}</span>` : ""}</b>${esc(n.text)}</div>`).join("") : `<p class="ph-none">No notes yet.</p>`)
         + `<div class="ph-inline"><input id="ed-note" data-ed-text="note" value="${esc(e.note)}" placeholder="Add a note" aria-label="Add a note" autocomplete="off"><button class="ph-btn quiet" data-act="ed-addnote">Add</button></div>`)}
-      ${d.link ? blk("Linked file", `<p class="ph-none">${esc(d.link)}</p>`) : ""}
+      ${mdLinks(d).length || fileLinks(d).length ? blk("Links", [...mdLinks(d), ...fileLinks(d)].map(p => `<p class="ph-none">${esc(p)}</p>`).join("")) : ""}
       ${add ? "" : `<p class="ph-stamp">Added ${esc(d.added || "?")}, changed ${esc(d.changed || "?")}</p>`}
     </div>`;
 }
-function phOpen(mode, it, idea = false) {
-  const d = it ? clone(it) : { title: "", status: "open", priority: "normal", tags: [], day: idea ? "" : today(), due: "", checklist: [], notes: [], link: "" };
-  if (!it && idea) d.kind = "idea";
+function phOpen(mode, it, proj = false) {
+  const d = it ? clone(it) : { title: "", status: "open", priority: "normal", tags: [], day: proj ? "" : today(), due: "", checklist: [], notes: [], link: "" };
+  if (!it && proj) d.kind = "project";
   delete d._ro; delete d._src;
   ph.ed = { mode, id: it?.id, orig: clone(d), d, step: "", note: "", tag: "", tagOpen: false, err: false, anim: true };
   render();
@@ -1882,15 +1944,15 @@ function phSave() {
   if (e.step.trim()) (d.checklist ??= []).push({ text: e.step.trim(), done: false });
   if (e.note.trim()) (d.notes ??= []).push({ date: today(), by: "Barrett", text: e.note.trim() });
   if (e.tag.trim()) d.tags = [...new Set([...(d.tags || []), ...parseTags(e.tag)])];
-  const idea = isIdea(d);
+  const proj = isProject(d);
   ph.ed = null;
   if (e.mode === "add") {
-    const item = { id: uid("i"), title: d.title, status: idea ? "open" : d.status, tags: d.tags || [], priority: idea ? "normal" : d.priority, day: idea ? "" : d.day, due: idea ? "" : d.due, link: "", notes: d.notes || [], added: today(), changed: today() };
+    const item = { id: uid("i"), title: d.title, status: d.status, tags: d.tags || [], priority: d.priority, day: d.day, due: d.due, link: "", notes: d.notes || [], added: today(), changed: today() };
     if ((d.checklist || []).length) item.checklist = d.checklist;
-    if (idea) item.kind = "idea";
-    else if (d.repeat) { item.repeat = d.repeat; if (!item.due && !item.day) item.due = today(); }
-    let msg = idea ? "Idea added" : "Task added";
-    return mutate(x => { x.items.push(item); if (!idea && item.status === "done") msg = completeItem(x, item); }, null)
+    if (proj) item.kind = "project";
+    if (d.repeat) { item.repeat = d.repeat; if (!item.due && !item.day) item.due = today(); }
+    let msg = proj ? "Project added" : "Task added";
+    return mutate(x => { x.items.push(item); if (item.status === "done") msg = completeItem(x, item); }, null)
       .then(() => { if (own.data?.items.some(i => i.id === item.id)) showUndo({ fn: x => { x.items = x.items.filter(i => i.id !== item.id && i.id !== item.repeatedTo); } }, msg); });
   }
   const o = e.orig, same = (a, b) => JSON.stringify(a ?? "") === JSON.stringify(b ?? "");
@@ -1905,11 +1967,11 @@ function phSave() {
       if (f === "status" && d.status === "done" && i.status !== "done") continue;
       if (d[f] === undefined || ((f === "repeat" || f === "kind") && !d[f])) delete i[f]; else i[f] = clone(d[f]);
     }
-    if (changed.includes("kind")) { msg = isIdea(i) ? "Moved to Ideas" : "Moved to Tasks"; if (!isIdea(i) && !i.status) i.status = "open"; }
+    if (changed.includes("kind")) msg = isProject(i) ? "Now a project" : "Now a task";
     if (i.repeat && !i.due && !i.day) i.due = today();
     if (newNotes.length) (i.notes ??= []).push(...newNotes);
     touch(i);
-    if (changed.includes("status") && d.status === "done" && i.status !== "done" && !isIdea(i)) msg = completeItem(x, i);
+    if (changed.includes("status") && d.status === "done" && i.status !== "done") msg = completeItem(x, i);
   }, null).then(() => {
     if (!before) return toast(msg);
     const b = before;
@@ -1921,18 +1983,18 @@ function openPalette() { ui.pal = { q: "", sel: 0, results: [] }; ui.pop = null;
 function paletteResults(q) {
   const ql = q.trim().toLowerCase(), out = [];
   const score = s => { s = (s || "").toLowerCase(); if (!ql) return 1; const k = s.indexOf(ql); return k < 0 ? 0 : k === 0 ? 3 : /[\s\/_-]/.test(s[k - 1]) ? 2 : 1; };
-  const views = [["today", "This Week", "sun"], ["list", "Tasks", "list"], ["cal", "Calendar", "calendar"], ["ideas", "Ideas", "bulb"], ["notes", "Notes", "note"], ["files", "Files", "book"], ["inbox", "For Claude", "msg"]];
+  const views = [["today", "This Week", "sun"], ["list", "Tasks", "list"], ["projects", "Projects", "folder"], ["cal", "Calendar", "calendar"], ["notes", "Notes", "note"], ["files", "Files", "book"], ["inbox", "For Claude", "msg"]];
   const cmds = [{ type: "new", label: "New task", ic: "plus", hint: "N" }, ...views.map(([v, l, ic]) => ({ type: "go", v, label: "Go to " + l, ic }))];
   const add = (list, max) => list.filter(r => r._s > 0).sort((a, b) => b._s - a._s).slice(0, max).forEach(r => out.push(r));
   const all = allItems();
   if (!ql) {
     add((own.data?.pins || []).map(p => ({ type: "file", path: p, label: p.split("/").pop(), sub: p.split("/").slice(0, -1).join(" / "), ic: isMd(p) ? "book" : "code", group: "Pinned files", _s: 1 })), 8);
     add(cmds.map(c => ({ ...c, group: "Actions", _s: 1 })), 9);
-    add(all.filter(i => !notTask(i) && i.status !== "done").sort((a, b) => (b.changed || "").localeCompare(a.changed || "")).slice(0, 6).map(i => ({ type: "item", item: i, label: i.title, ic: "list", group: "Recently changed", _s: 1 })), 6);
+    add(all.filter(i => i.status !== "done").sort((a, b) => (b.changed || "").localeCompare(a.changed || "")).slice(0, 6).map(i => ({ type: "item", item: i, label: i.title, ic: "list", group: "Recently changed", _s: 1 })), 6);
     return out;
   }
-  add(all.filter(i => !notTask(i)).map(i => ({ type: "item", item: i, label: i.title, ic: i.status === "done" ? "check" : "list", group: "Tasks", _s: Math.max(score(i.title) * 2, score((i.tags || []).join(" "))) })), 8);
-  add(all.filter(i => isIdea(i) && !i._ext).map(i => ({ type: "item", item: i, label: i.title, ic: "bulb", group: "Ideas", _s: score(i.title) })), 5);
+  add(all.filter(i => !isProject(i)).map(i => ({ type: "item", item: i, label: i.title, ic: i.status === "done" ? "check" : "list", group: "Tasks", _s: Math.max(score(i.title) * 2, score((i.tags || []).join(" "))) })), 8);
+  add(all.filter(i => isProject(i) && !i._ext).map(i => ({ type: "item", item: i, label: i.title, ic: "folder", group: "Projects", _s: score(i.title) })), 5);
   add((own.data?.notes || []).map(n => ({ type: "note", note: n, label: n.title || n.text.slice(0, 60), ic: "note", group: "Notes", _s: Math.max(score(n.title) * 2, score(n.text)) })), 5);
   add((fx.index || []).map(f => ({ type: "file", path: f.path, label: f.name, sub: f.path.split("/").slice(0, -1).join(" / "), ic: isMd(f.name) ? "book" : "code", group: "Files", _s: score(f.name) * 2 || score(f.path) })), 8);
   add(cmds.map(c => ({ ...c, group: "Actions", _s: score(c.label) })), 4);
@@ -1944,7 +2006,7 @@ function paletteList() {
   let last = "";
   const rows = p.results.map((r, k) => {
     const head = r.group && r.group !== last ? `<div class="pal-g">${esc(r.group)}</div>` : ""; last = r.group || last;
-    const sub = r.type === "item" ? (r.item.status && !isIdea(r.item) ? r.item.status : "") : r.sub || "";
+    const sub = r.type === "item" ? (r.item.status || "") : r.sub || "";
     return head + `<button class="pal-r ${k === p.sel ? "sel" : ""}" data-act="pal-go" data-k="${k}">${icon(r.ic, 15)}<span class="pal-l">${esc(r.label)}</span>${sub ? `<span class="pal-s">${esc(sub)}</span>` : ""}${r.hint ? `<kbd>${r.hint}</kbd>` : ""}</button>`;
   }).join("");
   const filesNote = !mdRoot.dir ? "Connect the Claude folder (Files page) to search files too." : fx.indexing ? "Indexing files…" : "";
@@ -1957,7 +2019,7 @@ function updatePalette() {
 }
 function paletteHtml() {
   return `<div class="pal-back" data-act="pal-close"><div class="pal" role="dialog" aria-label="Jump to">
-    <div class="pal-in">${icon("search", 16)}<input id="pal-q" placeholder="Jump to a task, idea, note or file…" value="${esc(ui.pal.q)}" autocomplete="off" spellcheck="false"><kbd class="pal-x" data-act="pal-close">esc</kbd></div>
+    <div class="pal-in">${icon("search", 16)}<input id="pal-q" placeholder="Jump to a task, project, note or file…" value="${esc(ui.pal.q)}" autocomplete="off" spellcheck="false"><kbd class="pal-x" data-act="pal-close">esc</kbd></div>
     <div class="pal-res" id="pal-res">${paletteList()}</div>
     <div class="pal-keys"><span><kbd>↑</kbd><kbd>↓</kbd> move</span><span><kbd>↵</kbd> open</span><span><kbd>esc</kbd> close</span></div></div></div>`;
 }
@@ -1965,10 +2027,10 @@ function runPalette(k) {
   const r = ui.pal?.results?.[k]; if (!r) return;
   ui.pal = null; ui.q = ""; fx.search = null;
   if (r.type === "go") { ui.view = r.v; saveUi(); return render(); }
-  if (r.type === "new" || r.type === "newidea") { ui.view = r.type === "new" ? (["today", "list", "cal"].includes(ui.view) ? ui.view : "list") : "ideas"; ui.pop = "new"; ui.newKind = null; render(); return $(".nf-title")?.focus(); }
+  if (r.type === "new") { ui.view = ["today", "list", "cal"].includes(ui.view) ? ui.view : "list"; ui.pop = "new"; render(); return $(".nf-title")?.focus(); }
   if (r.type === "file") { render(); return openDoc(r.path); }
   if (r.type === "note") { ui.view = "notes"; render(); return document.getElementById("note-card-" + r.note.id)?.scrollIntoView({ block: "center", behavior: "smooth" }); }
-  const i = r.item; ui.view = isIdea(i) ? "ideas" : "list"; if (i.status === "done") ui.showDone = true;
+  const i = r.item; ui.view = i.status === "done" ? "done" : isProject(i) ? "projects" : "list";
   ui.sel = i.id; ui.confirm = null; saveUi(); render();
   document.getElementById("item-" + i.id)?.scrollIntoView({ block: "center", behavior: "smooth" });
 }
@@ -1999,9 +2061,11 @@ document.addEventListener("click", e => {
     return;
   }
   const popWas = ui.pop;
-  if (ui.pop && !e.target.closest(".pop") && !e.target.closest('[data-act="pop"]')) { ui.pop = null; render(); }
+  if (ui.pop && !e.target.closest(".pop") && (PHONE.matches || !e.target.closest('[data-act="pop"]'))) { ui.pop = null; render(); if (PHONE.matches) return; }
   const el = e.target.closest("[data-act]");
-  if (!el && ui.sel && !popWas && closesPanel(e.target)) { ui.sel = null; ui.confirm = null; ui.tagAdd = null; return render(); }
+  if (ui.sOpen && !ui.q && !e.target.closest(".search")) foldSearch();
+  if (!el && ui.sel && !popWas && !(ui.clDraft[ui.sel] || "").trim() && closesPanel(e.target)) {
+    ui.sel = null; ui.confirm = null; ui.tagAdd = null; return render(); }
   if (!el) return;
   const act = el.dataset.act, id = el.dataset.id;
   switch (act) {
@@ -2011,10 +2075,10 @@ document.addEventListener("click", e => {
     case "ph-jump": { const s = document.getElementById(el.dataset.v); if (s) s.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" }); else toast("Nothing planned that day"); return; }
     case "ph-done": ph.doneOpen = !ph.doneOpen; return render();
     case "ph-open": { const it = allItems().find(x => x.id === id); if (!it) return; if (it._ro) return toast("That list is read-only here"); return phOpen("edit", it); }
-    case "ph-add": return phOpen("add", null, ph.seg === "ideas");
+    case "ph-add": return phOpen("add", null, ph.seg === "projects");
     case "ed": {
       const f = el.dataset.f, v = el.dataset.v;
-      if (f === "kind") { if (v === "idea") ph.ed.d.kind = "idea"; else { delete ph.ed.d.kind; if (!ph.ed.d.status) ph.ed.d.status = "open"; } return render(); }
+      if (f === "kind") { if (v === "project") ph.ed.d.kind = "project"; else { delete ph.ed.d.kind; if (!ph.ed.d.status) ph.ed.d.status = "open"; } return render(); }
       ph.ed.d[f] = v;
       el.parentElement.querySelectorAll(".ph-chip").forEach(c => c.setAttribute("aria-pressed", c === el));
       const other = document.querySelector(`[data-ed-date="${f}"]`); if (other) other.value = "";
@@ -2035,9 +2099,9 @@ document.addEventListener("click", e => {
     case "prio": return mutateItem(id, d => { const i = findItem(d, id); if (i) { i.priority = el.dataset.v; touch(i); } }, "Priority: " + el.dataset.v);
     case "date-clear": { const f = el.dataset.v; return mutateItem(id, d => { const i = findItem(d, id); if (i) { i[f] = ""; touch(i); } }, f === "due" ? "Due date cleared" : "Day cleared"); }
     case "tmode": ui.tasksMode = el.dataset.v; saveUi(); return render();
+    case "pmode": ui.projMode = el.dataset.v; return render();
     case "arrange": ui.group = el.dataset.v === "status" ? "status" : "due"; ui.sort = "due"; ui.sortDesc = false; saveUi(); return render();
     case "tsort": { const k = el.dataset.v; if (ui.sort === k) ui.sortDesc = !ui.sortDesc; else { ui.sort = k; ui.sortDesc = false; } saveUi(); return render(); }
-    case "compact": ui.compact = !ui.compact; saveUi(); return render();
     case "theme": { const r = document.documentElement; r.dataset.theme = isDark() ? "light" : "dark"; try { localStorage.setItem(SK("theme"), r.dataset.theme); } catch {} syncTitlebar(); return render(); }
     case "ask-toggle": { const ta = ui.sel && document.getElementById("note-" + ui.sel), v = ta ? ta.value : ""; ui.ask = !ui.ask; render(); const n = ui.sel && document.getElementById("note-" + ui.sel); if (n) { n.value = v; n.focus(); } return; }
     case "ask-send": {
@@ -2045,7 +2109,10 @@ document.addEventListener("click", e => {
       return mutate(d => { d.inbox.push({ id: uid("m"), date: today(), text, about: id, status: "new", reply: "", replied: "" }); }, "Sent to Claude's inbox");
     }
     case "comp-cancel": return cancelComposer(el);
-    case "link-rm": return mutateItem(id, d => { const i = findItem(d, id); if (i) { delete i.link; touch(i); } }, "Linked file removed from task");
+    case "open-linked": return openLinked(el.dataset.path);
+    case "lnk-add": ui.lnkAdd = el.dataset.v; render(); { const b = document.querySelectorAll(`[data-lnk="${ui.lnkAdd.split(":")[0]}"][value=""]`); b[b.length - 1]?.focus(); } return;
+    case "lnk-rm": { const kind = el.dataset.lnk, p = el.closest(".lnk").querySelector("[data-path]")?.dataset.path;
+      return mutateItem(id, d => { const i = findItem(d, id); if (!i || !p) return; if (kind === "md") setMdLinks(i, mdLinks(i).filter(x => x !== p)); else setFileLinks(i, fileLinks(i).filter(x => x !== p)); touch(i); }, "Link removed"); }
     case "nav-back": return navBack();
     case "strip-day": ui.view = "cal"; ui.cal = el.dataset.cal || "day"; ui.anchor = el.dataset.v; saveUi(); return render();
     case "pick": return connectOwn(true);
@@ -2054,31 +2121,29 @@ document.addEventListener("click", e => {
     case "ro-pick": return connectRo(el.dataset.key, true);
     case "ro-reconnect": return connectRo(el.dataset.key, false);
     case "create": return mutate(() => {}, "Created " + CONFIG.ownFile);
-    case "view": ui.view = el.dataset.v; ui.dueDays.clear(); ui.confirm = null; ui.tagAdd = null; ui.pop = null; ui.q = ""; fx.search = null; saveUi(); return render();
+    case "view": ui.view = el.dataset.v; ui.sOpen = false; ui.dueDays.clear(); ui.confirm = null; ui.tagAdd = null; ui.pop = null; ui.q = ""; fx.search = null; saveUi(); return render();
     case "pop": ui.pop = ui.pop === el.dataset.pop ? null : el.dataset.pop; ui.newKind = null; render(); if (ui.pop === "new") $(".nf-title")?.focus(); return;
     case "pop-close": ui.pop = null; return render();
     case "nf-prio": ui.nf.priority = el.dataset.v; return render();
     case "nf-step-del": ui.nf.steps?.splice(+el.dataset.v, 1); render(); return document.querySelector(".nf-stepin")?.focus();
-    case "due-day": { const v = el.dataset.v;
-      if (ui.view !== "list") { ui.dueDays.clear(); ui.view = "list"; ui.q = ""; fx.search = null; saveUi(); }
-      toggleSet(ui.dueDays, v); ui.pop = "days"; return render(); }
-    case "due-day-clear": ui.dueDays.clear(); if (ui.pop === "days") ui.pop = null; return render();
-    case "tagstyle": ui.tagStyle = el.dataset.v; ui.tagAdd = null; saveUi(); return render();
+    case "due-day-clear": ui.dueDays.clear(); return render();
+    case "fday": toggleSet(ui.dueDays, el.dataset.v); return render();
+    case "fproj": ui.hideProj = el.dataset.v === "hide"; return render();
+    case "search-open": return openSearch();
     case "collapse": toggleSet(ui.collapsed, el.dataset.v); saveUi(); return render();
     case "tags-toggle": ui.tagsOpen = !ui.tagsOpen; saveUi(); return render();
-    case "showdone": ui.showDone = !ui.showDone; return render();
     case "done-range": ui.doneRange = el.dataset.v; return render();
     case "today-star": toggleSet(ui.todayStar, el.dataset.v); saveUi(); return render();
     case "fstatus": toggleSet(ui.statuses, el.dataset.v); return render();
-    case "fprio": toggleSet(ui.prios, el.dataset.v); return render();
+    case "fprio": { const v = el.dataset.v, had = ui.prios.has(v); ui.prios.clear(); if (!had) ui.prios.add(v); return render(); }
     case "ftag": toggleSet(ui.tags, el.dataset.v); return render();
     case "clear-q": ui.q = ""; fx.search = null; return render();
-    case "clear": ui.statuses.clear(); ui.prios.clear(); ui.tags.clear(); ui.q = ""; ui.showDone = false; ui.dueDays.clear(); return render();
+    case "clear": ui.statuses.clear(); ui.prios.clear(); ui.tags.clear(); ui.q = ""; ui.dueDays.clear(); ui.hideProj = false; return render();
     case "calmode": ui.cal = el.dataset.v; saveUi(); return render();
     case "calnav": calShift(+el.dataset.v); return render();
     case "cal-day": ui.cal = "day"; ui.anchor = el.dataset.v; saveUi(); return render();
     case "expand": ui.open.has(id) ? ui.open.delete(id) : ui.open.add(id); ui.confirm = null; return render();
-    case "goto": { const it = allItems().find(x => x.id === id); ui.view = it && isIdea(it) ? "ideas" : "list"; if (it?.status === "done") ui.showDone = true; } ui.sel = id; ui.confirm = null; saveUi(); render(); return document.getElementById("item-" + id)?.scrollIntoView({ block: "center", behavior: "smooth" });
+    case "goto": { const it = allItems().find(x => x.id === id); ui.view = it?.status === "done" ? "done" : it && isProject(it) ? "projects" : "list"; } ui.sel = id; ui.confirm = null; saveUi(); render(); return document.getElementById("item-" + id)?.scrollIntoView({ block: "center", behavior: "smooth" });
     case "toggle": { let msg = "Updated", ticked = null;
       return mutateItem(id, d => {
         const i = findItem(d, id); if (!i) return;
@@ -2092,28 +2157,29 @@ document.addEventListener("click", e => {
     case "wrap-toggle": ui.wrap = !ui.wrap; return render();
     case "plan-move": { const v = el.dataset.v, day = v === "tomorrow" ? addDays(today(), 1) : v === "nextweek" ? nextMonday(today()) : "";
       return mutateItem(id, d => { const i = findItem(d, id); if (i) { slip(i, i.day, day); i.day = day; touch(i); } }, day ? "Planned for " + fmtDay(day) : "Taken off today's plan"); }
-    case "plan-all-tomorrow": { const t = today(), tom = addDays(t, 1), ids = allItems().filter(i => (i.day === t || i.due === t) && i.status !== "done" && !i._ro && !notTask(i)).map(i => i.id);
+    case "plan-all-tomorrow": { const t = today(), tom = addDays(t, 1), ids = allItems().filter(i => (i.day === t || i.due === t) && i.status !== "done" && !i._ro).map(i => i.id);
       const own_ = ids.filter(x => !srcOf(x)), ext = ids.filter(x => srcOf(x));
       if (own_.length) mutate(d => { for (const x of own_) { const i = findItem(d, x); if (i) { slip(i, i.day, tom); i.day = tom; touch(i); } } }, own_.length + " moved to tomorrow");
       for (const x of ext) mutateItem(x, d => { const i = findItem(d, x); if (i) { slip(i, i.day, tom); i.day = tom; touch(i); } }, "");
       return; }
     case "cl-toggle": return mutateItem(id, d => { const i = findItem(d, id); const c = i?.checklist?.[+el.dataset.k]; if (c) { c.done = !c.done; touch(i); } }, "Updated");
-    case "cl-del": ui.clEdit = null; return mutateItem(id, d => { const i = findItem(d, id); if (i?.checklist) { i.checklist.splice(+el.dataset.k, 1); touch(i); } }, "Step removed");
+    case "cl-del": ui.clEdit = null; return mutateItem(id, d => { const i = findItem(d, id); if (i?.checklist) { i.checklist.splice(+el.dataset.k, 1); touch(i); } }, "Subtask removed");
     case "cl-edit": ui.clEdit = { id, k: +el.dataset.k, focus: true }; return render();
+    case "rowexp": if (el.classList.contains("has-sub") && !e.target.closest(".row-steps, .tr-steps")) { toggleSet(ui.tExp, id); render(); } return;
     case "texp": toggleSet(ui.tExp, id); return render();
-    case "wk-off": ui.wkOff = +el.dataset.v ? 1 : 0; ui.sel = null; return render();
+    case "wk-off": ui.wkOff = +el.dataset.v ? 1 : 0; ui.dueDays.clear(); ui.sel = null; return render();
     case "wk-mode": ui.wkMode = el.dataset.v === "list" ? "list" : "table"; return render();
     case "plist-toggle": toggleSet(ui.collapsed, "plist:" + el.dataset.v); saveUi(); return render();
     case "seen": return mutate(d => { const m = d.inbox.find(x => x.id === id); if (m) m.seen = true; }, "Cleared from Today");
     case "pal-open": return openPalette();
     case "pal-close": if (e.target.closest(".pal") && !e.target.closest(".pal-x")) return; ui.pal = null; return render();
     case "pal-go": return runPalette(+el.dataset.k);
-    case "promote": ui.open.delete(id); return mutateItem(id, d => { const i = findItem(d, id); if (i) { delete i.kind; i.status = "open"; touch(i); } }, "Moved to Tasks");
-    case "demote": ui.open.delete(id); return mutateItem(id, d => { const i = findItem(d, id); if (i) { i.kind = "idea"; touch(i); } }, "Moved to Ideas");
+    case "promote": ui.open.delete(id); return mutateItem(id, d => { const i = findItem(d, id); if (i) { delete i.kind; touch(i); } }, "Now a task");
+    case "demote": ui.open.delete(id); return mutateItem(id, d => { const i = findItem(d, id); if (i) { i.kind = "project"; touch(i); } }, "Now a project");
     case "tag-add": ui.tagAdd = id; return render();
     case "tag-del": return mutateItem(id, d => { const i = findItem(d, id); if (i) { i.tags = (i.tags || []).filter(t => t !== el.dataset.tag); touch(i); } }, "Tag removed");
     case "add-item": return addItem();
-    case "doc": return ui.md?.path === el.dataset.path && !e.target.closest(".fxrow") ? mdClose() : openFile(el.dataset.path);
+    case "doc": if (PHONE.matches) return toast("Markdown files open from the desktop app only"); return ui.md?.path === el.dataset.path && !e.target.closest(".fxrow") ? mdClose() : openFile(el.dataset.path);
     case "md-close": return mdClose();
     case "md-mode": if (ui.md) { if (el.dataset.v === "edit" && ui.md.draft == null) ui.md.draft = ui.md.text; ui.md.edit = el.dataset.v === "edit"; } render(); if (ui.md?.edit) $(".md-edit")?.focus(); return;
     case "md-save": return mdSave();
@@ -2125,7 +2191,7 @@ document.addEventListener("click", e => {
     case "md-reconnect": return connectMdRoot(false);
     case "fx-dir": toggleSet(fx.open, el.dataset.path); return render();
     case "fx-all": fx.all = el.dataset.v === "1"; fx.search = null; return render();
-    case "fx-mode": fx.mode = el.dataset.v; fx.search = null; fx.csearch = null; render(); return $("#q")?.focus();
+    case "fx-mode": fx.mode = el.dataset.v; fx.search = null; fx.csearch = null; ui.sOpen = true; render(); return $("#q")?.focus();
     case "archive-now": return archiveOld().then(() => { arch.loaded = false; render(); });
     case "arch-restore": return restoreArchived(el.dataset.kind, id);
     case "snap-now": return snapshot(stamp()).then(n => { toast("Saved " + n); render(); }, err => toast("Snapshot failed: " + err.message));
@@ -2166,14 +2232,14 @@ function toggleSet(s, v) { s.has(v) ? s.delete(v) : s.add(v); }
 
 function addItem() {
   const nf = ui.nf, title = nf.title.trim(); if (!title) { toast("Type a title first"); $(".nf-title")?.focus(); return; }
-  const idea = ui.view === "ideas", note = (nf.note || "").trim();
-  const item = { id: uid("i"), title, status: !idea && STATUSES.includes(nf.status) && nf.status !== "done" ? nf.status : "open", tags: parseTags(nf.tags), priority: idea ? "normal" : nf.priority, day: idea ? "" : nf.day, due: idea ? "" : nf.due, link: "", notes: note ? [{ date: today(), by: "Barrett", text: note }] : [], added: today(), changed: today() };
-  const steps = idea ? [] : [...(nf.steps || []), (nf.stepDraft || "").trim()].filter(Boolean);
+  const proj = ui.view === "projects", note = (nf.note || "").trim();
+  const item = { id: uid("i"), title, status: STATUSES.includes(nf.status) && nf.status !== "done" ? nf.status : "open", tags: parseTags(nf.tags), priority: nf.priority, day: nf.day, due: nf.due, link: "", notes: note ? [{ date: today(), by: "Barrett", text: note }] : [], added: today(), changed: today() };
+  const steps = [...(nf.steps || []), (nf.stepDraft || "").trim()].filter(Boolean);
   if (steps.length) item.checklist = steps.map(text => ({ text, done: false }));
-  if (idea) item.kind = "idea";
-  else if (nf.repeat) { item.repeat = nf.repeat; if (!item.due && !item.day) item.due = today(); }
+  if (proj) item.kind = "project";
+  if (nf.repeat) { item.repeat = nf.repeat; if (!item.due && !item.day) item.due = today(); }
   ui.nf = { title: "", tags: "", priority: "normal", day: "", due: "", repeat: "" }; ui.pop = null;
-  return mutate(d => { d.items.push(item); }, idea ? "Idea added" : "Added");
+  return mutate(d => { d.items.push(item); }, proj ? "Project added" : "Added");
 }
 function commitTag(el) {
   const id = el.dataset.tagadd, tags = parseTags(el.value);
@@ -2184,12 +2250,8 @@ function commitTag(el) {
 
 document.addEventListener("change", e => {
   const el = e.target;
-  if (el.id === "bn-mode") { ui.tasksMode = el.value; saveUi(); return render(); }
-  if (el.id === "bn-arrange") { ui.group = el.value === "status" ? "status" : "due"; ui.sort = "due"; ui.sortDesc = false; saveUi(); return render(); }
-  if (el.id === "group") { ui.group = el.value; saveUi(); return render(); }
-  if (el.id === "sort") { ui.sort = el.value; ui.sortDesc = false; saveUi(); return render(); }
-  if (el.id === "opt-compact") { ui.compact = el.checked; saveUi(); return render(); }
-  if (el.id === "opt-showdone") { ui.showDone = el.checked; return render(); }
+  if (el.dataset.lnk) return commitLink(el);
+  if (["f-status", "f-tag"].includes(el.id)) { const s = { "f-status": ui.statuses, "f-tag": ui.tags }[el.id]; s.clear(); if (el.value) s.add(el.value); return render(); }
   if (ph.ed && el.dataset.edDate) {
     const f = el.dataset.edDate; ph.ed.d[f] = el.value || "";
     el.closest(".ph-field").querySelectorAll(".ph-chip").forEach(c => c.setAttribute("aria-pressed", c.dataset.v === (el.value || "")));
@@ -2202,7 +2264,7 @@ document.addEventListener("change", e => {
     const i = findItem(d, id); if (!i) return;
     if (f === "title") { if (v.trim()) i.title = v.trim(); }
     else if (f === "repeat") { if (v) { i.repeat = v; if (!i.due && !i.day) i.due = today(); } else delete i.repeat; }
-    else i[f] = f === "link" ? v.trim() : v;
+    else i[f] = v;
     touch(i);
   }, f === "priority" ? "Priority: " + v : "Saved");
 });
@@ -2221,14 +2283,14 @@ document.addEventListener("input", e => {
     return;
   }
   if (el.classList.contains("cl-edit")) return autoSize(el);
-  if (el.classList.contains("cl-add")) return autoSize(el);
+  if (el.classList.contains("cl-add")) { ui.clDraft[el.dataset.cladd] = el.value; return autoSize(el); }
   if (el.classList.contains("nf-stepin")) { ui.nf.stepDraft = el.value; return autoSize(el); }
   if (el.classList.contains("nf-stepedit")) { ui.nf.steps[+el.dataset.nfstep] = el.value; return autoSize(el); }
   if (el.classList.contains("ititle")) return autoSize(el);
   if (el.id === "pal-q") { ui.pal.q = el.value; ui.pal.sel = 0; return updatePalette(); }
   if (el.id === "q") {
     ui.q = el.value; if (ui.view === "files") scheduleSearch();
-    const pos = el.selectionStart; render();
+    const pos = el.selectionStart; ui.sOpen = true; render();
     const q = $("#q"); if (q) { q.focus(); q.setSelectionRange(pos, pos); }
   }
 });
@@ -2251,6 +2313,7 @@ document.addEventListener("keydown", e => {
     if (e.key === "Escape") { e.preventDefault(); ui.pal = null; return render(); }
     return;
   }
+  if (e.key === "Escape" && el.id === "q" && !PHONE.matches) { e.preventDefault(); ui.q = ""; fx.search = null; ui.sOpen = false; return render(); }
   if (ph.ed && PHONE.matches) {
     if (e.key === "Escape") { e.preventDefault(); ph.ed = null; return render(); }
     if (e.key === "Enter" && el.dataset?.edText) { e.preventDefault(); const k = el.dataset.edText; return k === "step" ? phAddStep() : k === "note" ? phAddNote() : k === "tag" ? phAddTag() : phSave(); }
@@ -2267,11 +2330,12 @@ document.addEventListener("keydown", e => {
     el.value = "";
     return mutateItem(id, d => { const i = findItem(d, id); if (i) { (i.notes ??= []).push({ date: today(), by: "Barrett", text }); touch(i); } }, "Note added");
   }
-  if (el.classList?.contains("cl-add") && e.key === "Escape") { e.preventDefault(); el.value = ""; return el.blur(); }
+  if (el.classList?.contains("cl-add") && e.key === "Escape") { e.preventDefault(); el.value = ""; delete ui.clDraft[el.dataset.cladd]; return el.blur(); }
+  if (el.dataset?.lnk && e.key === "Enter") { e.preventDefault(); return el.blur(); }
   if (el.classList?.contains("cl-add") && e.key === "Enter" && !e.shiftKey) {
     e.preventDefault(); const text = el.value.trim(), id = el.dataset.cladd; if (!text) return;
-    el.value = ""; ui.clFocus = id;
-    return mutateItem(id, d => { const i = findItem(d, id); if (i) { (i.checklist ??= []).push({ text, done: false }); touch(i); } }, "Step added");
+    el.value = ""; delete ui.clDraft[id]; ui.clFocus = id;
+    return mutateItem(id, d => { const i = findItem(d, id); if (i) { (i.checklist ??= []).push({ text, done: false }); touch(i); } }, "Subtask added");
   }
   if (el.classList?.contains("tag-input")) {
     if (e.key === "Enter") { e.preventDefault(); commitTag(el); }
@@ -2300,8 +2364,8 @@ document.addEventListener("keydown", e => {
     if (ui.sel && !inField) { ui.sel = null; ui.confirm = null; ui.tagAdd = null; return render(); }
   }
   if (inField || e.metaKey || e.ctrlKey || e.altKey || !own.data) return;
-  if (e.key === "/") { e.preventDefault(); $("#q")?.focus(); }
-  else if (e.key === "n" && ["today", "list", "cal", "ideas"].includes(ui.view)) { e.preventDefault(); ui.pop = "new"; ui.newKind = null; render(); $(".nf-title")?.focus(); }
+  if (e.key === "/") { e.preventDefault(); PHONE.matches ? $("#q")?.focus() : openSearch(); }
+  else if (e.key === "n" && ["today", "list", "cal", "projects"].includes(ui.view)) { e.preventDefault(); ui.pop = "new"; ui.newKind = null; render(); $(".nf-title")?.focus(); }
 });
 document.addEventListener("focusout", e => {
   if (e.target.classList?.contains("tag-input") && ui.tagAdd) commitTag(e.target);
@@ -2313,7 +2377,7 @@ function commitClEdit(el, save) {
   ui.clEdit = null;
   const old = allItems().find(x => x.id === id)?.checklist?.[k]?.text;
   if (!save || !text || text === old) return render();
-  return mutateItem(id, d => { const i = findItem(d, id); const c = i?.checklist?.[k]; if (c) { c.text = text; touch(i); } }, "Step updated");
+  return mutateItem(id, d => { const i = findItem(d, id); const c = i?.checklist?.[k]; if (c) { c.text = text; touch(i); } }, "Subtask updated");
 }
 
 document.addEventListener("dragstart", e => {
@@ -2336,7 +2400,7 @@ document.addEventListener("drop", e => {
   if (!r || r.dataset.id !== drag.id) return; e.preventDefault();
   let to = +r.dataset.clrow + (after ? 1 : 0); const from = drag.k; if (from < to) to--;
   if (to === from) return;
-  mutateItem(drag.id, d => { const i = findItem(d, drag.id); if (!i?.checklist?.[from]) return; const [s] = i.checklist.splice(from, 1); i.checklist.splice(to, 0, s); touch(i); }, "Step moved");
+  mutateItem(drag.id, d => { const i = findItem(d, drag.id); if (!i?.checklist?.[from]) return; const [s] = i.checklist.splice(from, 1); i.checklist.splice(to, 0, s); touch(i); }, "Subtask moved");
 });
 document.addEventListener("dragend", () => { if (ui.cldrag) { ui.cldrag = null; ui.dragging = false; clMarks(); if (ui.pendingRender) { ui.pendingRender = false; render(); } } });
 
@@ -2467,7 +2531,7 @@ function navBack() {
   do { k = nav.hist.pop(); } while (k !== undefined && k === navKey());
   if (k === undefined) return render();
   ui.view = k;
-  ui.sel = null; ui.pop = null; ui.confirm = null; ui.q = ""; nav.back = true; saveUi(); render();
+  ui.sel = null; ui.pop = null; ui.confirm = null; ui.q = ""; ui.sOpen = false; ui.dueDays.clear(); nav.back = true; saveUi(); render();
 }
 const backBtn = () => `<button class="nav-back" data-act="nav-back" ${nav.hist.length ? "" : "disabled"} title="Back (Alt+Left)" aria-label="Back">${icon("chevL", 18)}</button>`;
 document.addEventListener("mouseup", e => { if (e.button === 3 && own.data) { e.preventDefault(); navBack(); } });
