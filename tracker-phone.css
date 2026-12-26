@@ -10,6 +10,7 @@ html.ph-full, html.ph-full body.is-phone { height: var(--app-h); }
 .app.phone .td-split-h, .app.phone .pane-h, .app.phone .side-h { display: none; }
 .app.phone .td-banner { flex: none; min-height: 0; padding: calc(8px + env(safe-area-inset-top, 0px)) var(--gr) 10px var(--gl); gap: 8px; }
 .app.phone .td-banner .nav-back { display: none; }
+.app.phone .td-banner, .app.phone .td-banner .tb-title * { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }   
 .app.phone .td-banner .page-title { font-size: 27px; line-height: 1.15; }
 .app.phone .td-banner .tb-title { flex: 1 1 auto; }
 .app.phone .td-banner:has(.search) .td-date { display: none; }

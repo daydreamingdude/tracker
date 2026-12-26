@@ -916,6 +916,7 @@ function fitPops() {
 }
 window.addEventListener("resize", () => fitPops());
 const isDark = () => { const r = document.documentElement; return r.dataset.theme === "dark" || (!r.dataset.theme && matchMedia("(prefers-color-scheme: dark)").matches); };
+function switchTheme() { const r = document.documentElement; r.dataset.theme = isDark() ? "light" : "dark"; try { localStorage.setItem(SK("theme"), r.dataset.theme); } catch {} syncTitlebar(); render(); }
 
 function bootScreen() {
   let body;
@@ -1808,6 +1809,17 @@ function phoneHeight() {
   if (full) r.style.setProperty("--app-h", screen.height + "px"); else r.style.removeProperty("--app-h");
 }
 phoneHeight(); window.addEventListener("resize", phoneHeight);
+{
+  let t = 0, x = 0, y = 0;
+  const stop = () => { clearTimeout(t); t = 0; };
+  document.addEventListener("pointerdown", e => {
+    stop();
+    if (!PHONE.matches || !e.isPrimary || ui.pop || !e.target.closest(".app.phone .td-banner") || e.target.closest("button, input, .search, .pop, [data-act]")) return;
+    x = e.clientX; y = e.clientY; t = setTimeout(() => { t = 0; switchTheme(); }, 500);
+  });
+  document.addEventListener("pointermove", e => { if (t && Math.hypot(e.clientX - x, e.clientY - y) > 10) stop(); });
+  for (const n of ["pointerup", "pointercancel"]) document.addEventListener(n, stop);
+}
 const PH_PAGES = [["today", "This Week", "sun"], ["list", "Tasks", "list"], ["projects", "Projects", "folder"], ["cal", "Calendar", "calendar"]];
 const phoneTabs = (tasks, ideas) => { const n = { today: todayLeft(listPick(tasks)), list: listPick(tasks).filter(i => i.status !== "done").length, projects: ideas.filter(i => i.status !== "done").length };
   return `<nav class="ph-tabs" aria-label="Main pages">${PH_PAGES.map(([v, l, ic]) => `<button data-act="view" data-v="${v}" ${ui.view === v ? `class="on" aria-current="page"` : ""}><span class="pt-i">${icon(ic, 22)}</span><span>${l}</span>${n[v] ? `<b aria-label="${n[v]} open">${n[v]}</b>` : ""}</button>`).join("")}</nav>`; };
@@ -2108,7 +2120,7 @@ document.addEventListener("click", e => {
     case "pmode": ui.projMode = el.dataset.v; return render();
     case "arrange": ui.group = el.dataset.v === "status" ? "status" : "due"; ui.sort = "due"; ui.sortDesc = false; saveUi(); return render();
     case "tsort": { const k = el.dataset.v; if (ui.sort === k) ui.sortDesc = !ui.sortDesc; else { ui.sort = k; ui.sortDesc = false; } saveUi(); return render(); }
-    case "theme": { const r = document.documentElement; r.dataset.theme = isDark() ? "light" : "dark"; try { localStorage.setItem(SK("theme"), r.dataset.theme); } catch {} syncTitlebar(); return render(); }
+    case "theme": return switchTheme();
     case "ask-toggle": { const ta = ui.sel && document.getElementById("note-" + ui.sel), v = ta ? ta.value : ""; ui.ask = !ui.ask; render(); const n = ui.sel && document.getElementById("note-" + ui.sel); if (n) { n.value = v; n.focus(); } return; }
     case "ask-send": {
       const ta = document.getElementById("note-" + id), text = ta?.value.trim(); if (!text) return toast("Write a message first");
