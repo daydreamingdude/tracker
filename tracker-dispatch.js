@@ -1,4 +1,4 @@
-CONFIG.version = "0.19";
+CONFIG.version = "0.20";
 Object.assign(ICONS, {
   week: '<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M8 2v4M16 2v4M3 10h18M7 15h10"/>',
   panel: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/>',

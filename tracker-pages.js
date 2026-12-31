@@ -3,6 +3,7 @@
 Object.assign(ICONS, {
   cols: '<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M9.2 4.5v15M14.8 4.5v15"/>',
   expand: '<path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7"/>',
+  flag: '<path d="M5 21V4M5 4h12l-2 4 2 4H5"/>', start: '<path d="M5 4v16M9 12h11M16 8l4 4-4 4"/>', kind: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="m8.5 12 2.5 2.5 4.5-5"/>', label: '<path d="M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9Z"/><circle cx="8" cy="8" r="1.3"/>',
   shrink: '<path d="M20 10h-6V4M14 10l6-6M4 14h6v6M10 14l-6 6"/>'
 });
 const PAGES = new Set(["today", "list", "projects", "cal"]);
@@ -252,14 +253,14 @@ const was = { closesPanel, render, topbar, todayBanner, content, activeFilters, 
 todayLeft = tasks => PHONE.matches ? was.todayLeft(tasks) : tasks.filter(i => !isDone(i) && i.due && i.due <= addDays(today(), 6)).length;
 todayBanner = tasks => active() ? weekHead() : phNew() ? mHead() : was.todayBanner(tasks);
 topbar = (tasks, ideas) => {
-  if (phNew()) return ui.view === "projects" ? pHead() : tHead();
+  if (phNew()) return ui.view === "projects" ? pHead() : ui.view === "cal" ? cHead() : tHead();
   if (!active()) return was.topbar(tasks, ideas);
   if (ui.view === "list") return head("Tasks", String(tasks.filter(i => !isDone(i)).length));
   if (ui.view === "projects") return head("Projects", String(ideas.filter(i => !isDone(i)).length));
   return head("Calendar", calRange(), calNav(), true);
 };
 activeFilters = () => phNew() ? "" : !active() ? was.activeFilters() : chips();
-content = (tasks, ideas) => phNew() ? (ui.view === "list" ? tBody() : ui.view === "projects" ? pBody() : mBody()) : !active() ? was.content(tasks, ideas) : ui.view === "today" ? WEEK[pg.wk]() : ui.view === "list" ? tasksPage() : ui.view === "projects" ? PROJ[pg.pv]() : calBody();
+content = (tasks, ideas) => phNew() ? (ui.view === "list" ? tBody() : ui.view === "projects" ? pBody() : ui.view === "cal" ? cBody() : mBody()) : !active() ? was.content(tasks, ideas) : ui.view === "today" ? WEEK[pg.wk]() : ui.view === "list" ? tasksPage() : ui.view === "projects" ? PROJ[pg.pv]() : calBody();
 const noteDay = d => f(d, d.slice(0, 4) === T.slice(0, 4) ? MD : { ...MD, year: "numeric" });
 const SUBS = 5;
 function facts(i) {
@@ -297,6 +298,7 @@ function tidy(h, i) {
 }
 inspector = () => {
   const i = ui.sel && allItems().find(x => x.id === ui.sel);
+  if (PHONE.matches && i && !i._ro) return oPage(i);
   if (PHONE.matches || (!i && !active())) return was.inspector();
   if (!i) return "";
   const edge = !active() ? "" : pg.mode ? grip("ws") : ui.view === "today" ? `<div class="pane-h" data-paneh title="Drag to resize. Double-click to reset."></div>` : "";
@@ -333,8 +335,14 @@ render = function () {
   const pos = {}; for (const e of document.querySelectorAll("[data-scr]")) pos[e.dataset.scr] = [e.scrollTop, e.scrollLeft];
   for (const k of ["today:side", "cal:day"]) if (pos[k]) pg.sideAt[k] = pos[k]; else if (pg.sideAt[k]) pos[k] = pg.sideAt[k];
   const a = document.activeElement, key = a && a !== document.body && a.closest?.(".x-head, .main, .idet") ? focusKey(a) : "", caret = key && a.matches("input:not([type=date])") ? a.selectionStart : null;
-  const typed = ["m-new", "m-q", "m-sub"].includes(document.activeElement?.id) ? [document.activeElement.selectionStart, document.activeElement.id] : null;
+  const typed = /^m-(new|q|sub|osub|note|e[a-z]+)$/.test(document.activeElement?.id || "") ? [document.activeElement.selectionStart, document.activeElement.id] : null;
+  if (phNew() && op.id !== (ui.sel || "")) Object.assign(op, { done: false, menu: false, ask: false, del: false, sub: "", note: "" });
+  const deep = PHONE.matches ? [["pane", op.id], ["m-fb", ed?.key]].map(([c, k]) => [c, k, document.querySelector(".app.phone ." + c)?.scrollTop || 0, was.at?.[c]]) : [];
   was.render(); document.body.classList.toggle("m-today", phNew());
+  if (phNew()) { op.id = ui.sel || ""; if (ed) document.querySelector(".app.phone")?.insertAdjacentHTML("beforeend", ePage()); if (!ui.sel && !ed && !mob.add) document.querySelector(".app.phone")?.style.setProperty("--kb", "0px"); }
+  was.at = { pane: op.id, "m-fb": ed?.key };
+  for (const [c, , y, k] of deep) { const e = document.querySelector(".app.phone ." + c); if (e && k && was.at[c] === k) e.scrollTop = y; }
+  if (phNew() && ui.view === "cal") { if (was.view !== "cal") goDay(T); } was.view = phNew() ? ui.view : "";
   if (typed) mFocus(...typed);
   if (!go) { if (!pg.pop?.dp) pg.pop = null; return drawPop(); }
   const bh = $(".x-chips")?.offsetHeight || 0; if (bh !== pg.barH) { pg.barH = bh; if ($(".x-mg")) return render(); }
@@ -483,6 +491,7 @@ document.addEventListener("keydown", e => {
 let downAt = null;
 document.addEventListener("mousedown", e => { downAt = e.target; }, true);
 closesPanel = t => {
+  if (PHONE.matches) return false;
   if (!active() || !roomy()) return was.closesPanel(t);
   if (!t?.closest?.(".win, .side") || t.closest(".pane, .pop, .popwrap, a, button, input, select, textarea, label") || downAt?.closest?.(".pane")) return false;
   if ([...document.querySelectorAll(".pane .icomp textarea, .pane .cl-add")].some(x => x.value.trim())) return false;
@@ -527,7 +536,7 @@ document.addEventListener("drop", e => {
 document.addEventListener("dragend", () => { if (!pg.drag && !document.querySelector("[data-pdrag].dragging")) return; pg.drag = null; ui.dragging = false; unmark(); document.querySelectorAll("[data-pdrag].dragging").forEach(x => x.classList.remove("dragging")); if (ui.pendingRender) { ui.pendingRender = false; render(); } });
 
 const mob = { strip: false, wk: 0, day: "", open: new Set(), all: new Set(), add: false, text: "", due: "" };
-const phNew = () => PHONE.matches && !!own.data && ["today", "list", "projects"].includes(ui.view);
+const phNew = () => PHONE.matches && !!own.data && ["today", "list", "projects", "cal"].includes(ui.view);
 const mDays = w => seven(addDays(sun(T), w * 7)), pl = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
 const mName = d => d === T ? "Today" : d === addDays(T, 1) ? "Tomorrow" : longDay(d);
 const mOpen = () => allItems().filter(i => !isDone(i) && i.due), mOn = d => mOpen().filter(i => i.due === d).sort(byHigh);
@@ -556,16 +565,16 @@ const mKind = () => ui.view === "projects" ? "project" : "task";
 function mAdd() {
   const q = [[T, "Today"], [addDays(T, 1), "Tomorrow"], [addDays(sun(T), 7), "Sunday"], ["", "No Date"]].filter((x, k, a) => a.findIndex(y => y[0] === x[0]) === k), own1 = !q.some(x => x[0] === mob.due);
   return `<div class="m-sc" data-m="shut"></div><form class="m-add" role="dialog" aria-label="New ${mKind()}"><div class="m-ch">${q.map(([d, l]) => `<button type="button" data-m="due" data-d="${d}" aria-pressed="${mob.due === d}">${l}</button>`).join("")}<label class="${own1 ? "on" : ""}">${own1 ? f(mob.due, MD) : icon("calendar", 18)}<input type="date" id="m-date" value="${mob.due}" aria-label="Another date"></label></div>
-    <div class="m-in"><input id="m-new" autocomplete="off" enterkeyhint="done" placeholder="${mKind() === "project" ? "Project name" : "What needs doing?"}" aria-label="New ${mKind()}" value="${esc(mob.text)}"><button aria-label="Add">${icon("plus", 22)}</button></div></form>`;
+    <div class="m-in"><input id="m-new" autocomplete="off" enterkeyhint="done" placeholder="${mKind() === "project" ? "Project name" : "What needs doing?"}" aria-label="New ${mKind()}" value="${esc(mob.text)}"><button aria-label="Add">${icon("plus", 22)}</button></div><button type="button" class="m-fullb" data-m="full">Add More Details</button></form>`;
 }
 const mHead = () => `<header class="td-banner m-head"><div class="m-ti ${mob.strip ? "up" : ""}" role="button" tabindex="0" data-m="strip" aria-expanded="${mob.strip}"><h1 class="page-title">${mTitle()}</h1>${icon("chevD", 22)}</div><button class="m-plus" data-m="add" aria-label="New task">${icon("plus", 24)}</button></header>${mob.strip ? mStrip() : ""}${mob.add ? mAdd() : ""}`;
 const mFocus = (at = 999, id = "m-new") => { const e = document.getElementById(id); if (e) { e.focus(); e.setSelectionRange(at, at); } };
 const mScr = () => document.querySelector(".app.phone .main"), mTop = () => { const e = mScr(); if (e) e.scrollTop = 0; };
 function mKeys() { const v = window.visualViewport, a = document.querySelector(".app.phone"); if (v && a) a.style.setProperty("--kb", Math.max(0, Math.round(a.getBoundingClientRect().bottom - v.offsetTop - v.height)) + "px"); }
-for (const n of ["resize", "scroll"]) window.visualViewport?.addEventListener(n, () => mob.add && mKeys());
+for (const n of ["resize", "scroll"]) window.visualViewport?.addEventListener(n, () => (mob.add || ed || op.id) && mKeys());
 let mDown = 0; document.addEventListener("pointerdown", () => { mDown = Date.now(); }, true);
 document.addEventListener("click", e => {
-  const el = phNew() && e.target.closest?.("[data-m]"); if (!el) return;
+  const el = phNew() && e.target.closest?.("[data-m]"); if (!el || eTap(el) || oTap(el) || cTap(el)) return;
   const { m, id, d, v, k } = el.dataset, g = fset();
   switch (m) {
     case "strip": if (Date.now() - mDown > 450) return; mob.strip = !mob.strip; mob.wk = 0; mob.day = ""; render(); return mTop();
@@ -573,10 +582,11 @@ document.addEventListener("click", e => {
     case "day": mob.day = mob.day === d ? "" : d; render(); return mTop();
     case "tog": flip(mob.open, id); mob.all.delete(id); break;
     case "all": mob.all.add(id); break;
-    case "task": ui.sel = id; break;
+    case "task": ui.sel = id; mob.all.delete(id); break;
+    case "full": { const t = mob.text, due = mob.due; mob.add = false; mob.text = ""; eOpen(null, { title: t, due, kind: mKind() === "project" ? "project" : "" }); render(); return mFocus(999, "m-etitle"); }
     case "sub": { const text = allItems().find(i => i.id === id)?.checklist?.[k]?.text, to1 = !allItems().find(i => i.id === id)?.checklist?.[k]?.done, set = to => q => { const i = findItem(q, id), c = i?.checklist?.[k]; if (c && c.text === text) { c.done = to; touch(i); } };
       return void mutateItem(id, set(to1), "").then(() => { if (!!allItems().find(i => i.id === id)?.checklist?.[k]?.done === to1) showUndo({ fn: set(!to1) }, to1 ? "Subtask done" : "Subtask not done"); }); }
-    case "add": mob.add = true; mob.due = ui.view !== "today" ? "" : mob.day && mob.day >= T ? mob.day : T; render(); mKeys(); return mFocus();
+    case "add": mob.add = true; mob.due = ui.view === "cal" ? (d || (cal9.day >= T ? cal9.day : T)) : ui.view !== "today" ? "" : mob.day && mob.day >= T ? mob.day : T; render(); mKeys(); return mFocus();
     case "due": mob.due = d; render(); mKeys(); return mFocus();
     case "shut": mob.add = tk.flt = pj.flt = false; mob.text = ""; break;
     case "down": if (Date.now() - mDown > 450) return; tk.down = !tk.down; break;
@@ -595,16 +605,18 @@ document.addEventListener("click", e => {
 });
 document.addEventListener("input", e => { if (e.target.id === "m-new") mob.text = e.target.value;
   if (e.target.id === "m-q") { fset().q = e.target.value; const c = document.querySelector(".app.phone .content"); if (c) c.innerHTML = ui.view === "projects" ? pBody() : tBody(); mTop(); }
-  if (e.target.id === "m-sub") pj.sub = e.target.value; });
+  if (e.target.id === "m-sub") pj.sub = e.target.value;
+  if (e.target.id === "m-osub") op.sub = e.target.value; if (e.target.id === "m-note") op.note = e.target.value; if (ed) eType(e.target); });
 document.addEventListener("change", e => { if (e.target.id === "m-date" && e.target.value >= "2000") { mob.due = e.target.value; render(); mKeys(); mFocus(); } });
 document.addEventListener("keydown", e => {
   if (!phNew()) return;
+  if (e.key === "Enter" && e.target.id === "m-etitle") { e.preventDefault(); return e.target.blur(); }
   if (e.key === "Escape" && (mob.add || tk.flt || pj.flt)) { mob.add = tk.flt = pj.flt = false; mob.text = ""; render(); }
   if (e.key === "Enter" && e.target.matches?.(".m-ti")) { mDown = Date.now(); e.target.click(); }
 });
 document.addEventListener("submit", e => {
   if (e.target.matches?.(".m-find")) { e.preventDefault(); return document.activeElement?.blur(); }
-  if (e.target.matches?.(".m-as")) { e.preventDefault(); return pAdd(); }
+  if (e.target.matches?.(".m-as")) { e.preventDefault(); return ed ? eAdd(e.target.dataset.t) : ui.sel ? oAdd() : pAdd(); }
   if (!e.target.matches?.(".m-add")) return; e.preventDefault();
   const title = mob.text.trim(), due = mob.due, proj = mKind() === "project"; if (!title) return mFocus();
   const x = { id: uid("i"), title, status: "open", tags: [], priority: "normal", day: "", due, link: "", notes: [], added: T, changed: T, ...(proj ? { kind: "project" } : {}) };
@@ -675,15 +687,213 @@ function pBody() {
 }
 const pHead = () => { const i = pCur(), on = tOn(pj); return i ? `<header class="td-banner m-head m-one"><button class="m-ib" data-m="back" aria-label="Back to Projects">${icon("chevL", 24)}</button><h1 class="page-title">${esc(i.title)}</h1></header>`
   : `<header class="td-banner m-head"><div class="m-ti"><h1 class="page-title">Projects</h1></div>${tActs(on)}</header>${tFind(pj)}${tChips(on)}${mob.add ? mAdd() : ""}${pj.flt ? tFilter() : ""}`; };
-function pAdd() {
-  const i = pCur(), text = pj.sub.trim(); if (!i || !text) return mFocus(999, "m-sub");
-  const id = i.id, n = subs(i).length; pj.sub = ""; render(); mFocus(999, "m-sub");
+const pAdd = () => addSub(pCur(), pj, "m-sub"), oAdd = () => addSub(allItems().find(x => x.id === ui.sel), op, "m-osub");
+function addSub(i, box, at) {
+  const text = box.sub.trim(); if (!i || !text) return mFocus(999, at);
+  const id = i.id, n = subs(i).length; box.sub = ""; if (box === op) mob.all.add(id); render(); mFocus(999, at);
   mutateItem(id, q => { const x = findItem(q, id); if (x) { (x.checklist ??= []).push({ text, done: false }); touch(x); } }, "").then(() => {
-    if (subs(allItems().find(x => x.id === id) || {}).length <= n) { if (!pj.sub) pj.sub = text; return render(); }
+    if (subs(allItems().find(x => x.id === id) || {}).length <= n) { if (!box.sub) box.sub = text; return render(); }
     showUndo({ fn: q => { const c = findItem(q, id)?.checklist, k = c ? c.map(s => s.text === text && !s.done).lastIndexOf(true) : -1; if (k >= 0) { c.splice(k, 1); touch(findItem(q, id)); } } }, "Subtask added");
   });
 }
 document.addEventListener("click", e => { if (e.target.closest?.('.ph-tabs [data-v="projects"]')) { pj.id = ""; pj.sub = ""; } }, true);
+
+const op = { id: "", done: false, menu: false, del: false, ask: false, sub: "", note: "" };
+let ed = null;
+const E_F = { kind: ["Type", "kind"], status: ["Status", "clock"], priority: ["Priority", "flag"], day: ["Start", "start"], due: ["Due", "calendar"], tags: ["Tags", "label"] };
+const eDate = d => d === T || d === ROLL[1] ? mName(d) : f(d, { weekday: "short", ...(d.slice(0, 4) === T.slice(0, 4) || Math.abs(diff(T, d)) < 180 ? MD : { ...MD, year: "numeric" }) });
+const eVal = (i, k) => k === "kind" ? kindWord(i) : k === "status" ? `<span class="cdot" style="--sc:${sc(i.status || "open")}"></span>${esc(tc(i.status || "open"))}` : k === "priority" ? (high(i) ? `<span class="hot">High</span>` : "Normal")
+  : k === "tags" ? (i.tags || []).map(t => `<span class="m-tg">${tagLogo(t)}${esc(t)}</span>`).join("") || `<span class="nil">None</span>` : i[k] ? `<span class="${k === "due" && late(i) ? "hot" : ""}">${esc(eDate(i[k]))}</span>` : `<span class="nil">None</span>`;
+const oRow = (i, [s, k]) => `<button class="m-st ${s.done ? "on" : ""}" data-m="sub" data-id="${esc(i.id)}" data-k="${k}" aria-pressed="${!!s.done}"><i>${s.done ? icon("check", 13) : ""}</i><span>${esc(line(s))}</span></button>`;
+const asBox = (t, id, ph, v) => `<form class="m-as" data-t="${t}"><input id="${id}" autocomplete="off" enterkeyhint="done" placeholder="${ph}" aria-label="${ph}" value="${esc(v || "")}"><button aria-label="${ph}">${icon("plus", 20)}</button></form>`;
+function oPage(i) {
+  const id = esc(i.id), all = subs(i).map((s, k) => [s, k]), left = all.filter(x => !x[0].done), fin = all.filter(x => x[0].done), cut = mob.all.has(i.id) || left.length < 8 ? left : left.slice(0, 6), word = kindWord(i), links = [...mdLinks(i).map(p => [p, "doc"]), ...fileLinks(i).map(p => [p, "open-linked"])];
+  const evs = [...(i.notes || []).map(n => ({ date: n.date || "", by: n.by || "Note", text: n.text })), ...(own.data?.inbox || []).filter(m => m.about === i.id).flatMap(m => [{ date: m.date || "", by: "Barrett to Claude" + (m.status === "handled" ? "" : ", waiting"), text: m.text }, ...(m.reply ? [{ date: m.replied || "", by: "Claude", text: m.reply }] : [])])].sort((a, b) => a.date.localeCompare(b.date));
+  return `<div class="m-op"><header class="m-oh"><button class="m-ib" data-act="insp-close" aria-label="Back">${icon("chevL", 24)}</button><span></span><button class="m-eb" data-m="edit" data-id="${id}">Edit</button><button class="m-ib" data-m="omenu" aria-label="More">${icon("dots", 24)}</button></header>
+    <div class="m-pg"><div class="m-ot"><button class="m-ck ${isDone(i) ? "on" : ""}" data-act="toggle" data-id="${id}" aria-label="${isDone(i) ? "Reopen" : "Mark done"}: ${esc(i.title)}"><i>${isDone(i) ? icon("check", 16) : ""}</i></button><h1>${esc(i.title)}</h1></div>
+    <dl class="m-fg">${Object.entries(E_F).map(([k, [l]]) => `<div><dt>${l}</dt><dd>${eVal(i, k)}</dd></div>`).join("")}</dl>
+    <section><h2>Subtasks${all.length ? `<em>${dn(i)}/${all.length}</em>` : ""}</h2>${pBar(i)}${cut.map(x => oRow(i, x)).join("")}${left.length > cut.length ? `<button class="m-more" data-m="all" data-id="${id}">${left.length - cut.length} more</button>` : ""}${asBox("sub", "m-osub", "Add a subtask", op.sub)}${fin.length ? `<button class="m-dn ${op.done ? "up" : ""}" data-m="odn" aria-expanded="${op.done}">${icon("chevD", 18)}${fin.length} done</button>${op.done ? fin.map(x => oRow(i, x)).join("") : ""}` : ""}</section>
+    <section><h2>Notes${evs.length ? `<em>${evs.length}</em>` : ""}</h2>${evs.map(n => `<div class="m-nt"><small>${esc(n.by)}${n.date ? ` · ${esc(noteDay(n.date))}` : ""}</small>${noteHtml(n.text)}</div>`).join("")}
+      <div class="m-nb"><textarea id="m-note" rows="2" placeholder="${op.ask ? "Ask Claude about this" : "Add a note"}" aria-label="${op.ask ? "Message to Claude" : "Add a note"}">${esc(op.note)}</textarea><div><button class="m-cl" data-m="oask" aria-pressed="${op.ask}"><i>${op.ask ? icon("check", 13) : ""}</i>For Claude</button><button class="m-na" data-m="onote" data-id="${id}">${op.ask ? "Send" : "Add Note"}</button></div></div></section>
+    ${links.length ? `<section><h2>Files</h2>${links.map(([p, a]) => `<button class="m-fl" data-act="${a}" data-path="${esc(p)}">${icon(a === "doc" ? "book" : "file", 19)}<span>${esc(p.split("/").pop())}</span></button>`).join("")}</section>` : ""}
+    <p class="m-sp">Added ${esc(i.added ? noteDay(i.added) : "?")}, changed ${esc(i.changed ? noteDay(i.changed) : "?")}</p></div></div>
+    ${op.menu ? `<div class="m-sc" data-m="oshut"></div><div class="m-add m-flt m-mn" role="dialog" aria-label="More">${op.del ? `<h2>Delete “${esc(i.title)}”?</h2><button class="m-ok bad" data-act="del-yes" data-id="${id}">Delete ${word}</button><button class="m-ok no" data-m="oshut">Cancel</button>` : `<div class="m-ol"><button data-m="ohand" data-id="${id}">Copy Handoff</button><button class="hot" data-m="odel">Delete ${word}</button></div>`}</div>` : ""}`;
+}
+function oTap(el) {
+  const { m, id } = el.dataset;
+  switch (m) {
+    case "omenu": op.menu = true; op.del = false; break;
+    case "oshut": op.menu = op.del = false; break;
+    case "odel": op.del = true; break;
+    case "ohand": op.menu = false; render(); handoff(id); return true;
+    case "odn": op.done = !op.done; break;
+    case "oask": op.ask = !op.ask; render(); mFocus(999, "m-note"); return true;
+    case "onote": {
+      const text = op.note.trim(), ask = op.ask; if (!text) { mFocus(999, "m-note"); return true; }
+      const mid = uid("m"), n = (allItems().find(i => i.id === id)?.notes || []).length; op.note = ""; op.ask = false; render();
+      (ask ? mutate(q => { q.inbox.push({ id: mid, date: today(), text, about: id, status: "new", reply: "", replied: "" }); }, "")
+        : mutateItem(id, q => { const i = findItem(q, id); if (i) { (i.notes ??= []).push({ date: today(), by: "Barrett", text }); touch(i); } }, "")).then(() => {
+        if (ask ? !own.data.inbox.some(x => x.id === mid) : (allItems().find(i => i.id === id)?.notes || []).length <= n) { if (!op.note) { op.note = text; op.ask = ask; } return render(); }
+        showUndo({ fn: q => { if (ask) q.inbox = q.inbox.filter(x => x.id !== mid); else { const i = findItem(q, id), k = i ? (i.notes || []).map(x => x.text === text).lastIndexOf(true) : -1; if (k >= 0) i.notes.splice(k, 1); } } }, ask ? "Sent to Claude's inbox" : "Note added");
+      }); return true; }
+    default: return false;
+  }
+  render(); return true;
+}
+
+function eOpen(i, start = {}) {
+  const d = i ? clone({ title: i.title, kind: isProject(i) ? "project" : "", status: i.status || "open", priority: prioOf(i), day: i.day || "", due: i.due || "", tags: i.tags || [] }) : { title: "", kind: "", status: "open", priority: "normal", day: "", due: "", tags: [], ...start };
+  d.subs = subs(i || {}).map((s, _k) => ({ text: s.text, done: !!s.done, _k })); d.notes = (i?.notes || []).map((n, _k) => ({ text: n.text, by: n.by, date: n.date, _k }));
+  ed = { key: uid("e"), id: i?.id || "", d, was: clone(d), pick: "", mo: "", row: -1, sub: "", note: "", tag: "", tags: [], err: false, all: false };
+}
+const eSame = () => JSON.stringify(ed.d) === JSON.stringify(ed.was) && !ed.sub.trim() && !ed.note.trim();
+const eTags = () => [...new Set([...allItems().flatMap(i => i.tags || []), ...ed.d.tags, ...ed.tags])].sort();
+function eChoose(k) {
+  const d = ed.d, list = (o, cur) => `<div class="m-ol">${o.map(([v, l]) => `<button data-m="epick" data-v="${esc(v)}" aria-pressed="${cur === v}">${l}${cur === v ? icon("check", 20) : ""}</button>`).join("")}</div>`;
+  if (k === "kind") return list([["", "Task"], ["project", "Project"]], d.kind);
+  if (k === "status") return list([...ST.map(s => [s[0], pDot(s) + s[1]]), ...(d.status === "done" ? [["done", "Done"]] : [])], d.status);
+  if (k === "priority") return list([["high", "High"], ["normal", "Normal"]], d.priority);
+  if (k === "tags") return `<div class="m-seg wrap">${eTags().map(t => `<button data-m="etag" data-v="${esc(t)}" aria-pressed="${d.tags.includes(t)}">${esc(t)}</button>`).join("")}</div>${asBox("tag", "m-etag", "New tag", ed.tag)}<button class="m-ok" data-m="eshut">Done</button>`;
+  const q = [[T, "Today"], [addDays(T, 1), "Tomorrow"], [addDays(sun(T), 7), "Sunday"], ["", "None"]].filter((x, n, a) => a.findIndex(y => y[0] === x[0]) === n), a = sun(ed.mo + "-01");
+  return `<div class="m-ch">${q.map(([v, l]) => `<button data-m="epick" data-v="${v}" aria-pressed="${d[k] === v}">${l}</button>`).join("")}</div><div class="m-wa"><button data-m="emo" data-v="-1" aria-label="Previous month">${icon("chevL", 22)}</button><b>${f(ed.mo + "-01", { month: "long", year: "numeric" })}</b><button data-m="emo" data-v="1" aria-label="Next month">${icon("chevR", 22)}</button></div>
+    ${C_DOW}<div class="m-md">${[...Array(42)].map((_, n) => addDays(a, n)).map(x => `<button data-m="epick" data-v="${x}" class="${x.slice(0, 7) !== ed.mo ? "o" : ""} ${x === T ? "now" : ""}" aria-pressed="${d[k] === x}" aria-label="${longDay(x)}"><b>${+x.slice(8)}</b></button>`).join("")}</div>`;
+}
+function ePage() {
+  const d = ed.d, add = !ed.id, word = d.kind === "project" ? "Project" : "Task", bin = (m, k, l) => `<button class="m-bin" data-m="${m}" data-k="${k}" aria-label="${l}">${icon("trash", 18)}</button>`;
+  const row = ([s, k]) => ed.row === k ? `<form class="m-as m-ed1" data-t="row"><input id="m-erow" value="${esc(s.text)}" aria-label="Edit subtask" autocomplete="off" enterkeyhint="done">${bin("ecut", k, "Delete subtask").replace('class="m-bin"', 'type="button" class="m-bin"')}</form>`
+    : `<div class="m-er ${s.done ? "on" : ""}"><button class="m-bx" data-m="etick" data-k="${k}" aria-pressed="${s.done}" aria-label="Done: ${esc(s.text)}"><i>${s.done ? icon("check", 13) : ""}</i></button><button class="m-tx" data-m="erow" data-k="${k}">${esc(line(s))}</button>${bin("ecut", k, "Delete subtask: " + esc(s.text))}</div>`;
+  const all = d.subs.map((s, k) => [s, k]), left = all.filter(x => !x[0].done), fin = all.filter(x => x[0].done), cut = ed.all || left.length < 8 ? left : left.slice(0, 6);
+  return `<div class="m-full" role="dialog" aria-modal="true" aria-label="${add ? "Add" : "Edit"} ${word}"><header class="m-oh"><button class="m-cn" data-m="ecancel">Cancel</button>${add ? `<div class="m-seg m-ty" role="group" aria-label="Type">${[["", "Task"], ["project", "Project"]].map(([v, l]) => `<button data-m="etype" data-v="${v}" aria-pressed="${d.kind === v}">${l}</button>`).join("")}</div>` : `<b>Edit ${word}</b>`}<button class="m-sv" data-m="esave">${add ? "Add" : "Save"}</button></header>
+    <div class="m-fb m-pg"><textarea id="m-etitle" rows="1" placeholder="${d.kind ? "Project name" : "What needs doing?"}" aria-label="Title" enterkeyhint="done">${esc(d.title)}</textarea>${ed.err ? `<p class="m-err">Add a name to save it.</p>` : ""}
+    <div class="m-rows">${Object.entries(E_F).filter(([k]) => !add || k !== "kind").map(([k, [l, ic]]) => `<button data-m="efield" data-v="${k}">${icon(ic, 20)}<em>${l}</em><span>${eVal(d, k)}</span>${icon("chevR", 17)}</button>`).join("")}</div>
+    <section><h2>Subtasks${all.length ? `<em>${fin.length}/${all.length}</em>` : ""}</h2>${cut.map(row).join("")}${left.length > cut.length ? `<button class="m-more" data-m="eall">${left.length - cut.length} more</button>` : ""}${asBox("sub", "m-esub", "Add a subtask", ed.sub)}${fin.length ? `<button class="m-dn ${ed.fin ? "up" : ""}" data-m="efin" aria-expanded="${!!ed.fin}">${icon("chevD", 18)}${fin.length} done</button>${ed.fin ? fin.map(row).join("") : ""}` : ""}</section>
+    <section><h2>Notes${d.notes.length ? `<em>${d.notes.length}</em>` : ""}</h2>${d.notes.map((n, k) => `<div class="m-nt">${bin("enot", k, "Delete note")}<small>${esc(n.by || "Note")}${n.date ? ` · ${esc(noteDay(n.date))}` : ""}</small>${noteHtml(n.text)}</div>`).join("")}${asBox("note", "m-enote", "Add a note", ed.note)}</section></div>
+    ${ed.pick ? `<div class="m-sc" data-m="eshut"></div><div class="m-add m-flt m-mn" role="dialog" aria-label="${E_F[ed.pick][0]}"><h2>${E_F[ed.pick][0]}</h2>${eChoose(ed.pick)}</div>` : ""}</div>`;
+}
+const eType = t => { if (t.id === "m-etitle") ed.d.title = t.value.replace(/\n/g, " "); else if (t.id === "m-erow" && ed.d.subs[ed.row]) ed.d.subs[ed.row].text = t.value; else if (t.id === "m-esub") ed.sub = t.value; else if (t.id === "m-enote") ed.note = t.value; else if (t.id === "m-etag") ed.tag = t.value; };
+function eRowDone() { const s = ed?.d.subs[ed.row]; if (s && !s.text.trim()) s.text = ed.old; if (ed) ed.row = -1; }
+function eAdd(t) {
+  const d = ed.d;
+  if (t === "row") { eRowDone(); return render(); }
+  const text = ed[t].trim(), at = "m-e" + t; if (!text) return mFocus(999, at);
+  ed[t] = "";
+  if (t === "sub") { d.subs.push({ text, done: false }); ed.all = true; } else if (t === "note") d.notes.push({ text, by: "Barrett", date: today() }); else { ed.tags.push(text); if (!d.tags.includes(text)) d.tags.push(text); }
+  render(); mFocus(999, at); document.getElementById(at)?.scrollIntoView({ block: "nearest" });
+}
+function eTap(el) {
+  const { m, id, k, v } = el.dataset;
+  if (m === "edit") { const i = allItems().find(x => x.id === id); if (i) { eOpen(i); render(); } return true; }
+  if (!ed) return false;
+  const d = ed.d; if (m !== "ecut") eRowDone();
+  switch (m) {
+    case "ecancel": ed = null; document.activeElement?.blur(); break;
+    case "esave": eSave(); return true;
+    case "etype": d.kind = v; break;
+    case "efield": document.activeElement?.blur(); ed.pick = v; ed.mo = (d[v] && /^\d{4}-\d\d/.test(d[v]) ? d[v] : T).slice(0, 7); break;
+    case "eshut": ed.pick = ""; break;
+    case "epick": d[ed.pick] = v; ed.pick = ""; break;
+    case "emo": { const x = new Date(+ed.mo.slice(0, 4), +ed.mo.slice(5) - 1 + +v, 1); ed.mo = `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}`; break; }
+    case "etag": d.tags = d.tags.includes(v) ? d.tags.filter(t => t !== v) : [...d.tags, v]; break;
+    case "etick": d.subs[k].done = !d.subs[k].done; break;
+    case "erow": ed.row = +k; ed.old = d.subs[k].text; render(); mFocus(999, "m-erow"); return true;
+    case "ecut": ed.row = -1; d.subs.splice(+k, 1); break;
+    case "enot": d.notes.splice(+k, 1); break;
+    case "eall": ed.all = true; break;
+    case "efin": ed.fin = !ed.fin; break;
+    default: return false;
+  }
+  render(); return true;
+}
+function eMerge(now, before, after, put, fresh) {
+  const found = before.map(b => { const k = now[b._k]?.text === b.text ? b._k : now.findIndex(x => x.text === b.text); return now[k]; });
+  const gone = new Set(before.filter(b => !after.some(a => a._k === b._k)).map(b => found[b._k]));
+  for (const a of after) if (a._k !== undefined && found[a._k]) put(found[a._k], a, before[a._k]);
+  return [...now.filter(x => !gone.has(x)), ...after.filter(a => a._k === undefined).map(fresh)];
+}
+function eSave() {
+  const e = ed, d = e.d, o = e.was; d.title = d.title.trim(); if (!d.title) { e.err = true; render(); return mFocus(999, "m-etitle"); }
+  if (e.id && eSame()) { ed = null; return render(); }
+  if (e.sub.trim()) d.subs.push({ text: e.sub.trim(), done: false }); if (e.note.trim()) d.notes.push({ text: e.note.trim(), by: "Barrett", date: today() });
+  e.sub = e.note = ""; ed = null; document.activeElement?.blur(); render();
+  const step = s => ({ text: s.text.trim(), done: s.done }), note = n => ({ date: n.date, by: n.by, text: n.text }), proj = d.kind === "project", back = () => { if (!ed) { ed = e; render(); } };
+  if (!e.id) {
+    const x = { id: uid("i"), title: d.title, status: d.status, tags: d.tags, priority: d.priority, day: d.day, due: d.due, link: "", notes: d.notes.map(note), added: T, changed: T, ...(d.subs.length ? { checklist: d.subs.map(step) } : {}), ...(proj ? { kind: "project" } : {}) };
+    return mutate(q => { q.items.push(x); }, "").then(() => allItems().some(i => i.id === x.id) ? showUndo({ fn: q => { q.items = q.items.filter(i => i.id !== x.id); } }, proj ? "Project added" : "Task added") : back());
+  }
+  let before = null;
+  return mutateItem(e.id, q => {
+    const i = findItem(q, e.id); if (!i) return; before = clone(i);
+    for (const k of ["title", "priority", "day", "due"]) if (d[k] !== o[k]) i[k] = d[k];
+    if (d.kind !== o.kind) { if (proj) i.kind = "project"; else delete i.kind; }
+    if (d.status !== o.status) i.status = d.status;
+    if (JSON.stringify(d.tags) !== JSON.stringify(o.tags)) i.tags = [...(i.tags || []).filter(t => d.tags.includes(t) || !o.tags.includes(t)), ...d.tags.filter(t => !(i.tags || []).includes(t))];
+    if (JSON.stringify(d.subs) !== JSON.stringify(o.subs)) i.checklist = eMerge(i.checklist || [], o.subs, d.subs, (s, a, b) => { if (a.text !== b.text) s.text = a.text.trim(); if (a.done !== b.done) s.done = a.done; }, step);
+    if (JSON.stringify(d.notes) !== JSON.stringify(o.notes)) i.notes = eMerge(i.notes || [], o.notes, d.notes, () => {}, note);
+    touch(i);
+  }, "").then(() => before ? showUndo({ fn: q => { const k = q.items.findIndex(i => i.id === before.id); if (k >= 0) q.items[k] = before; } }, "Saved") : back());
+}
+document.addEventListener("keydown", e => {
+  if (e.key !== "Escape" || !phNew() || !(ed || op.menu)) return;
+  e.preventDefault(); e.stopImmediatePropagation();
+  if (!ed) op.menu = op.del = false; else if (ed.pick) ed.pick = ""; else if (ed.row >= 0) eRowDone(); else if (eSame()) ed = null; else return;
+  render();
+}, true);
+document.addEventListener("mousedown", e => { if (PHONE.matches && e.target.closest?.(".m-full [data-m], .m-as button")) e.preventDefault(); });
+
+const cal9 = { day: "", mo: "", fold: kept("phone-cal") !== "month" };
+const C_DOW = `<div class="m-dw">${["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map(x => `<span>${x}</span>`).join("")}</div>`;
+const cMonth = (m, n) => { const x = new Date(+m.slice(0, 4), +m.slice(5, 7) - 1 + n, 1); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-01`; };
+const cRange = () => { const due = mOpen().map(i => i.due).sort(), a = cMonth(T, -3), b = cMonth(T, 13); return [due[0] < a && diff(due[0], a) < 800 ? cMonth(due[0], 0) : a, addDays(due.at(-1) >= b && diff(b, due.at(-1)) < 800 ? cMonth(due.at(-1), 1) : b, -1)]; };
+function cTop() {
+  const day = cal9.day ||= T; cal9.mo ||= day.slice(0, 7);
+  const w = cal9.fold, a = sun(w ? day : cal9.mo + "-01"), n = {}; for (const i of mOpen()) n[i.due] = (n[i.due] || 0) + 1;
+  const go = (v, l, c) => `<button class="m-ib" data-m="cgo" data-v="${v}" aria-label="${l} ${w ? "week" : "month"}">${icon(c, 23)}</button>`;
+  return `<header class="td-banner m-head"><div class="m-ti"><h1 class="page-title">${f(cal9.mo + "-01", { month: "long" })}</h1>${cal9.mo.slice(0, 4) === T.slice(0, 4) ? "" : `<small>${cal9.mo.slice(0, 4)}</small>`}</div><div class="m-acts">${day === T ? "" : `<button class="m-now" data-m="cnow">Today</button>`}${go(-1, "Previous", "chevL")}${go(1, "Next", "chevR")}<button class="m-plus" data-m="add" aria-label="New task">${icon("plus", 24)}</button></div></header>
+    <div class="m-cg">${C_DOW}<div class="m-md">${[...Array(w ? 7 : 42)].map((_, k) => addDays(a, k)).map(d => `<button data-m="cday" data-d="${d}" class="${!w && d.slice(0, 7) !== cal9.mo ? "o" : ""} ${d === T ? "now" : ""} ${d < T ? "l" : ""}" aria-pressed="${d === day}" aria-label="${longDay(d)}, ${pl(n[d] || 0, "task")}"><b>${+d.slice(8)}</b><span>${n[d] || ""}</span></button>`).join("")}</div></div>
+    <button class="m-fo" data-m="cfold" aria-expanded="${!w}" aria-label="${w ? "Show the month" : "Show one week"}">${icon("chevD", 20)}${w ? "Month" : "Week"}</button>`;
+}
+const cHead = () => `<div class="m-ct">${cTop()}</div>${mob.add ? mAdd() : ""}`;
+function cBody() {
+  const by = {}, [a, b] = cRange(); for (const i of mOpen().sort(byHigh)) (by[i.due] ||= []).push(i);
+  let h = "", m = a.slice(0, 7);
+  for (let d = a; d <= b; d = addDays(d, 1)) {
+    if (d.slice(0, 7) !== m) { m = d.slice(0, 7); h += `<h2>${f(d, m.slice(0, 4) === T.slice(0, 4) ? { month: "long" } : { month: "long", year: "numeric" })}</h2>`; }
+    const l = by[d] || [];
+    h += `<div class="m-dr ${d === T ? "now" : ""} ${d < T && l.length ? "l" : ""} ${l.length ? "" : "e"}" data-day="${d}"><button data-m="add" data-d="${d}" aria-label="Add a task for ${longDay(d)}"><small>${f(d, { weekday: "short" })}</small><b>${+d.slice(8)}</b></button><div>${l.map(i => mTask(i)).join("") || (d === T ? `<p class="m-none">Nothing due today.</p>` : "")}</div></div>`;
+  }
+  return `<div class="m-days">${h}</div>`;
+}
+let cHold = 0, cWait = 0;
+const cDays = () => [...document.querySelectorAll(".app.phone .m-days > [data-day]")], cPaint = () => { const e = document.querySelector(".app.phone .m-ct"); if (e) e.innerHTML = cTop(); };
+function goDay(d, smooth) {
+  const [a, b] = cRange(); d = d < a ? a : d > b ? b : d; cal9.day = d; cal9.mo = d.slice(0, 7); cPaint();
+  const m = mScr(), e = document.querySelector(`.app.phone .m-days > [data-day="${d}"]`); if (!m || !e) return;
+  cHold = 1; clearTimeout(cWait); cWait = setTimeout(() => { cHold = 0; }, smooth ? 1200 : 120);
+  m.scrollTo({ top: m.scrollTop + e.getBoundingClientRect().top - m.getBoundingClientRect().top, behavior: smooth && !matchMedia("(prefers-reduced-motion: reduce)").matches ? "smooth" : "instant" });
+}
+function cSpy() {
+  const m = mScr(), l = cDays(); if (cHold || !m || !l.length || ed || ui.sel || mob.add) return;
+  const y = m.getBoundingClientRect().top + 14; let a = 0, b = l.length - 1; while (a < b) { const k = (a + b + 1) >> 1; if (l[k].getBoundingClientRect().top <= y) a = k; else b = k - 1; }
+  const d = l[a].dataset.day; if (d === cal9.day) return; cal9.day = d; cal9.mo = d.slice(0, 7); cPaint();
+}
+document.addEventListener("scroll", e => { if (ui.view === "cal" && phNew() && e.target.matches?.(".app.phone .main")) cSpy(); }, true);
+document.addEventListener("scrollend", () => { if (cHold) { clearTimeout(cWait); cWait = setTimeout(() => { cHold = 0; }, 60); } }, true);
+for (const n of ["wheel", "touchstart"]) document.addEventListener(n, e => { if (e.target.closest?.(".app.phone .main")) cHold = 0; }, { capture: true, passive: true });
+const cGo = n => goDay(cal9.fold ? addDays(sun(cal9.day), 7 * n) : cMonth(cal9.mo, n).slice(0, 7) === T.slice(0, 7) ? T : cMonth(cal9.mo, n), true);
+function cTap(el) {
+  const { m, d, v } = el.dataset; if (Date.now() - cSwiped < 350) return true;
+  switch (m) {
+    case "cday": goDay(d, true); return true;
+    case "cnow": goDay(T, true); return true;
+    case "cgo": cGo(+v); return true;
+    case "cfold": cal9.fold = !cal9.fold; keep("phone-cal", cal9.fold ? "week" : "month"); goDay(cal9.day); return true;
+  }
+  return false;
+}
+let cFrom = null, cSwiped = 0;
+document.addEventListener("pointerdown", e => { cFrom = phNew() && e.target.closest?.(".m-cg") ? [e.clientX, e.clientY] : null; }, true);
+document.addEventListener("pointerup", e => { if (!cFrom) return; const x = e.clientX - cFrom[0], y = e.clientY - cFrom[1]; cFrom = null; if (Math.abs(x) > 50 && Math.abs(x) > 2 * Math.abs(y)) { cSwiped = Date.now(); cGo(x < 0 ? 1 : -1); } }, true);
+document.addEventListener("click", e => { if (e.target.closest?.('.ph-tabs [data-v="cal"]')) was.view = ""; }, true);
 
 let sized = 0;
 window.addEventListener("resize", () => { clearTimeout(sized); sized = setTimeout(() => { if (active() && ui.view === "cal") softRender(); }, 120); });
