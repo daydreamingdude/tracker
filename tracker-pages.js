@@ -252,14 +252,14 @@ const was = { closesPanel, render, topbar, todayBanner, content, activeFilters, 
 todayLeft = tasks => PHONE.matches ? was.todayLeft(tasks) : tasks.filter(i => !isDone(i) && i.due && i.due <= addDays(today(), 6)).length;
 todayBanner = tasks => active() ? weekHead() : phNew() ? mHead() : was.todayBanner(tasks);
 topbar = (tasks, ideas) => {
-  if (phNew()) return tHead();
+  if (phNew()) return ui.view === "projects" ? pHead() : tHead();
   if (!active()) return was.topbar(tasks, ideas);
   if (ui.view === "list") return head("Tasks", String(tasks.filter(i => !isDone(i)).length));
   if (ui.view === "projects") return head("Projects", String(ideas.filter(i => !isDone(i)).length));
   return head("Calendar", calRange(), calNav(), true);
 };
 activeFilters = () => phNew() ? "" : !active() ? was.activeFilters() : chips();
-content = (tasks, ideas) => phNew() ? (ui.view === "list" ? tBody() : mBody()) : !active() ? was.content(tasks, ideas) : ui.view === "today" ? WEEK[pg.wk]() : ui.view === "list" ? tasksPage() : ui.view === "projects" ? PROJ[pg.pv]() : calBody();
+content = (tasks, ideas) => phNew() ? (ui.view === "list" ? tBody() : ui.view === "projects" ? pBody() : mBody()) : !active() ? was.content(tasks, ideas) : ui.view === "today" ? WEEK[pg.wk]() : ui.view === "list" ? tasksPage() : ui.view === "projects" ? PROJ[pg.pv]() : calBody();
 const noteDay = d => f(d, d.slice(0, 4) === T.slice(0, 4) ? MD : { ...MD, year: "numeric" });
 const SUBS = 5;
 function facts(i) {
@@ -333,7 +333,7 @@ render = function () {
   const pos = {}; for (const e of document.querySelectorAll("[data-scr]")) pos[e.dataset.scr] = [e.scrollTop, e.scrollLeft];
   for (const k of ["today:side", "cal:day"]) if (pos[k]) pg.sideAt[k] = pos[k]; else if (pg.sideAt[k]) pos[k] = pg.sideAt[k];
   const a = document.activeElement, key = a && a !== document.body && a.closest?.(".x-head, .main, .idet") ? focusKey(a) : "", caret = key && a.matches("input:not([type=date])") ? a.selectionStart : null;
-  const typed = ["m-new", "m-q"].includes(document.activeElement?.id) ? [document.activeElement.selectionStart, document.activeElement.id] : null;
+  const typed = ["m-new", "m-q", "m-sub"].includes(document.activeElement?.id) ? [document.activeElement.selectionStart, document.activeElement.id] : null;
   was.render(); document.body.classList.toggle("m-today", phNew());
   if (typed) mFocus(...typed);
   if (!go) { if (!pg.pop?.dp) pg.pop = null; return drawPop(); }
@@ -527,7 +527,7 @@ document.addEventListener("drop", e => {
 document.addEventListener("dragend", () => { if (!pg.drag && !document.querySelector("[data-pdrag].dragging")) return; pg.drag = null; ui.dragging = false; unmark(); document.querySelectorAll("[data-pdrag].dragging").forEach(x => x.classList.remove("dragging")); if (ui.pendingRender) { ui.pendingRender = false; render(); } });
 
 const mob = { strip: false, wk: 0, day: "", open: new Set(), all: new Set(), add: false, text: "", due: "" };
-const phNew = () => PHONE.matches && !!own.data && (ui.view === "today" || ui.view === "list");
+const phNew = () => PHONE.matches && !!own.data && ["today", "list", "projects"].includes(ui.view);
 const mDays = w => seven(addDays(sun(T), w * 7)), pl = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
 const mName = d => d === T ? "Today" : d === addDays(T, 1) ? "Tomorrow" : longDay(d);
 const mOpen = () => allItems().filter(i => !isDone(i) && i.due), mOn = d => mOpen().filter(i => i.due === d).sort(byHigh);
@@ -552,20 +552,21 @@ function mStrip() {
   return `<div class="m-wk"><div class="m-wa"><button data-m="wk" data-v="-1" aria-label="Previous week">${icon("chevL", 22)}</button><b>${mRange(mob.wk)}</b><button data-m="wk" data-v="1" aria-label="Next week">${icon("chevR", 22)}</button></div><nav class="m-ds" aria-label="Days">${mDays(mob.wk).map(d => { const n = mOn(d).length;
     return `<button data-m="day" data-d="${d}" class="${d === T ? "now" : ""}" aria-pressed="${mob.day === d}" aria-label="${longDay(d)}, ${pl(n, "task")}"><small>${f(d, { weekday: "short" })}</small><b>${+d.slice(8)}</b><span class="${d < T ? "l" : ""}">${n ? `${n} ${d < T ? "late" : "due"}` : ""}</span></button>`; }).join("")}</nav></div>`;
 }
+const mKind = () => ui.view === "projects" ? "project" : "task";
 function mAdd() {
   const q = [[T, "Today"], [addDays(T, 1), "Tomorrow"], [addDays(sun(T), 7), "Sunday"], ["", "No Date"]].filter((x, k, a) => a.findIndex(y => y[0] === x[0]) === k), own1 = !q.some(x => x[0] === mob.due);
-  return `<div class="m-sc" data-m="shut"></div><form class="m-add" role="dialog" aria-label="New task"><div class="m-ch">${q.map(([d, l]) => `<button type="button" data-m="due" data-d="${d}" aria-pressed="${mob.due === d}">${l}</button>`).join("")}<label class="${own1 ? "on" : ""}">${own1 ? f(mob.due, MD) : icon("calendar", 18)}<input type="date" id="m-date" value="${mob.due}" aria-label="Another date"></label></div>
-    <div class="m-in"><input id="m-new" autocomplete="off" enterkeyhint="done" placeholder="What needs doing?" aria-label="New task" value="${esc(mob.text)}"><button aria-label="Add">${icon("plus", 22)}</button></div></form>`;
+  return `<div class="m-sc" data-m="shut"></div><form class="m-add" role="dialog" aria-label="New ${mKind()}"><div class="m-ch">${q.map(([d, l]) => `<button type="button" data-m="due" data-d="${d}" aria-pressed="${mob.due === d}">${l}</button>`).join("")}<label class="${own1 ? "on" : ""}">${own1 ? f(mob.due, MD) : icon("calendar", 18)}<input type="date" id="m-date" value="${mob.due}" aria-label="Another date"></label></div>
+    <div class="m-in"><input id="m-new" autocomplete="off" enterkeyhint="done" placeholder="${mKind() === "project" ? "Project name" : "What needs doing?"}" aria-label="New ${mKind()}" value="${esc(mob.text)}"><button aria-label="Add">${icon("plus", 22)}</button></div></form>`;
 }
 const mHead = () => `<header class="td-banner m-head"><div class="m-ti ${mob.strip ? "up" : ""}" role="button" tabindex="0" data-m="strip" aria-expanded="${mob.strip}"><h1 class="page-title">${mTitle()}</h1>${icon("chevD", 22)}</div><button class="m-plus" data-m="add" aria-label="New task">${icon("plus", 24)}</button></header>${mob.strip ? mStrip() : ""}${mob.add ? mAdd() : ""}`;
 const mFocus = (at = 999, id = "m-new") => { const e = document.getElementById(id); if (e) { e.focus(); e.setSelectionRange(at, at); } };
-const mTop = () => { const e = document.querySelector(".app.phone .main"); if (e) e.scrollTop = 0; };
+const mScr = () => document.querySelector(".app.phone .main"), mTop = () => { const e = mScr(); if (e) e.scrollTop = 0; };
 function mKeys() { const v = window.visualViewport, a = document.querySelector(".app.phone"); if (v && a) a.style.setProperty("--kb", Math.max(0, Math.round(a.getBoundingClientRect().bottom - v.offsetTop - v.height)) + "px"); }
 for (const n of ["resize", "scroll"]) window.visualViewport?.addEventListener(n, () => mob.add && mKeys());
 let mDown = 0; document.addEventListener("pointerdown", () => { mDown = Date.now(); }, true);
 document.addEventListener("click", e => {
   const el = phNew() && e.target.closest?.("[data-m]"); if (!el) return;
-  const { m, id, d, v, k } = el.dataset;
+  const { m, id, d, v, k } = el.dataset, g = fset();
   switch (m) {
     case "strip": if (Date.now() - mDown > 450) return; mob.strip = !mob.strip; mob.wk = 0; mob.day = ""; render(); return mTop();
     case "wk": mob.wk += +v; mob.day = ""; render(); return mTop();
@@ -573,39 +574,44 @@ document.addEventListener("click", e => {
     case "tog": flip(mob.open, id); mob.all.delete(id); break;
     case "all": mob.all.add(id); break;
     case "task": ui.sel = id; break;
-    case "sub": { const text = allItems().find(i => i.id === id)?.checklist?.[k]?.text, set = to => q => { const i = findItem(q, id), c = i?.checklist?.[k]; if (c && c.text === text) { c.done = to; touch(i); } };
-      return void mutateItem(id, set(true), "").then(() => { if (allItems().find(i => i.id === id)?.checklist?.[k]?.done) showUndo({ fn: set(false) }, "Subtask done"); }); }
-    case "add": mob.add = true; mob.due = ui.view === "list" ? "" : mob.day && mob.day >= T ? mob.day : T; render(); mKeys(); return mFocus();
+    case "sub": { const text = allItems().find(i => i.id === id)?.checklist?.[k]?.text, to1 = !allItems().find(i => i.id === id)?.checklist?.[k]?.done, set = to => q => { const i = findItem(q, id), c = i?.checklist?.[k]; if (c && c.text === text) { c.done = to; touch(i); } };
+      return void mutateItem(id, set(to1), "").then(() => { if (!!allItems().find(i => i.id === id)?.checklist?.[k]?.done === to1) showUndo({ fn: set(!to1) }, to1 ? "Subtask done" : "Subtask not done"); }); }
+    case "add": mob.add = true; mob.due = ui.view !== "today" ? "" : mob.day && mob.day >= T ? mob.day : T; render(); mKeys(); return mFocus();
     case "due": mob.due = d; render(); mKeys(); return mFocus();
-    case "shut": mob.add = tk.flt = false; mob.text = ""; break;
+    case "shut": mob.add = tk.flt = pj.flt = false; mob.text = ""; break;
     case "down": if (Date.now() - mDown > 450) return; tk.down = !tk.down; break;
     case "by": tk.by = v; keep("phone-grp", v); tk.shut = tShut(v); render(); return mTop();
-    case "fold": flip(tk.shut, v); break;
-    case "find": tk.find = !(tk.find || tk.q); tk.q = ""; render(); if (tk.find) mFocus(999, "m-q"); return;
-    case "noq": tk.q = ""; render(); return mFocus(999, "m-q");
-    case "flt": tk.flt = true; break;
-    case "set": tk[k] = v; render(); return mTop();
-    case "clear": tk.pri = tk.kind = tk.stat = tk.tag = ""; break;
+    case "fold": flip(g.shut, v); break;
+    case "find": g.find = !(g.find || g.q); g.q = ""; render(); if (g.find) mFocus(999, "m-q"); return;
+    case "noq": g.q = ""; render(); return mFocus(999, "m-q");
+    case "flt": g.flt = true; break;
+    case "set": g[k] = v; render(); return mTop();
+    case "clear": g.pri = g.kind = g.stat = g.tag = ""; break;
+    case "page": pj.at = mScr()?.scrollTop || 0; pj.id = id; pj.done = false; pj.sub = ""; render(); return mTop();
+    case "back": pj.id = ""; pj.sub = ""; render(); if (mScr()) mScr().scrollTop = pj.at; return;
+    case "dn": pj.done = !pj.done; break;
   }
   render();
 });
 document.addEventListener("input", e => { if (e.target.id === "m-new") mob.text = e.target.value;
-  if (e.target.id === "m-q") { tk.q = e.target.value; const c = document.querySelector(".app.phone .content"); if (c) c.innerHTML = tBody(); mTop(); } });
+  if (e.target.id === "m-q") { fset().q = e.target.value; const c = document.querySelector(".app.phone .content"); if (c) c.innerHTML = ui.view === "projects" ? pBody() : tBody(); mTop(); }
+  if (e.target.id === "m-sub") pj.sub = e.target.value; });
 document.addEventListener("change", e => { if (e.target.id === "m-date" && e.target.value >= "2000") { mob.due = e.target.value; render(); mKeys(); mFocus(); } });
 document.addEventListener("keydown", e => {
   if (!phNew()) return;
-  if (e.key === "Escape" && (mob.add || tk.flt)) { mob.add = tk.flt = false; mob.text = ""; render(); }
+  if (e.key === "Escape" && (mob.add || tk.flt || pj.flt)) { mob.add = tk.flt = pj.flt = false; mob.text = ""; render(); }
   if (e.key === "Enter" && e.target.matches?.(".m-ti")) { mDown = Date.now(); e.target.click(); }
 });
 document.addEventListener("submit", e => {
   if (e.target.matches?.(".m-find")) { e.preventDefault(); return document.activeElement?.blur(); }
+  if (e.target.matches?.(".m-as")) { e.preventDefault(); return pAdd(); }
   if (!e.target.matches?.(".m-add")) return; e.preventDefault();
-  const title = mob.text.trim(), due = mob.due; if (!title) return mFocus();
-  const x = { id: uid("i"), title, status: "open", tags: [], priority: "normal", day: "", due, link: "", notes: [], added: T, changed: T };
+  const title = mob.text.trim(), due = mob.due, proj = mKind() === "project"; if (!title) return mFocus();
+  const x = { id: uid("i"), title, status: "open", tags: [], priority: "normal", day: "", due, link: "", notes: [], added: T, changed: T, ...(proj ? { kind: "project" } : {}) };
   mob.add = false; mob.text = ""; render();
   mutate(q => { q.items.push(x); }, "").then(() => {
     if (!allItems().some(i => i.id === x.id)) { mob.add = true; mob.text = title; mob.due = due; return render(); }
-    showUndo({ fn: q => { q.items = q.items.filter(i => i.id !== x.id); } }, due ? `Added for ${mName(due)}` : ui.view === "list" ? "Added with no date" : "Added to Tasks with no date");
+    showUndo({ fn: q => { q.items = q.items.filter(i => i.id !== x.id); } }, proj ? "Project added" : due ? `Added for ${mName(due)}` : ui.view === "list" ? "Added with no date" : "Added to Tasks with no date");
   });
 });
 
@@ -613,11 +619,12 @@ const T_BY = [["date", "Date"], ["pri", "Priority"], ["stat", "Status"], ["tag",
 const T_SET = { pri: ["Priority", [["", "Any"], ["high", "High"], ["normal", "Normal"]]], kind: ["Type", [["", "All"], ["t", "Tasks"], ["p", "Projects"]]], stat: ["Status", [["", "Any"], ...ST.map(x => [x[0], x[1]]).sort((a, b) => (b[0] === "open") - (a[0] === "open"))]] };
 const tk = { by: "date", down: false, find: false, q: "", flt: false, pri: "", kind: "", stat: "", tag: "" };
 if (T_BY.some(b => b[0] === kept("phone-grp"))) tk.by = kept("phone-grp"); tk.shut = tShut(tk.by);
-const tOn = () => ["pri", "kind", "stat"].filter(k => tk[k]).map(k => [k, T_SET[k][1].find(x => x[0] === tk[k])[1] + (k === "pri" ? " priority" : "")]).concat(tk.tag ? [["tag", tk.tag]] : []);
-const tTags = () => [...new Set(allItems().filter(i => !isDone(i)).flatMap(i => i.tags || []).concat(tk.tag || []))].sort();
-function tList() {
-  const q = tk.q.trim().toLowerCase();
-  return allItems().filter(i => !isDone(i) && (!tk.pri || high(i) === (tk.pri === "high")) && (!tk.kind || isProject(i) === (tk.kind === "p")) && (!tk.stat || stx(i)[0] === tk.stat) && (!tk.tag || (i.tags || []).includes(tk.tag))
+const fset = () => ui.view === "projects" ? pj : tk;
+const tOn = (g = fset()) => ["pri", "kind", "stat"].filter(k => g[k]).map(k => [k, T_SET[k][1].find(x => x[0] === g[k])[1] + (k === "pri" ? " priority" : "")]).concat(g.tag ? [["tag", g.tag]] : []);
+const tTags = () => [...new Set(allItems().filter(i => !isDone(i) && (ui.view !== "projects" || isProject(i))).flatMap(i => i.tags || []).concat(fset().tag || []))].sort();
+function tList(g = fset()) {
+  const q = g.q.trim().toLowerCase();
+  return allItems().filter(i => !isDone(i) && (g !== pj || isProject(i)) && (!g.pri || high(i) === (g.pri === "high")) && (!g.kind || isProject(i) === (g.kind === "p")) && (!g.stat || stx(i)[0] === g.stat) && (!g.tag || (i.tags || []).includes(g.tag))
     && (!q || [i.title, ...(i.tags || []), ...subs(i).map(s => s.text)].join(" ").toLowerCase().includes(q))).sort(byDue);
 }
 function tGroups() {
@@ -636,13 +643,47 @@ function tBody() {
 }
 const tSeg = (l, m, opts, cur, k = "") => `<div class="m-seg" role="group" aria-label="${l}">${opts.map(([v, t]) => `<button data-m="${m}" ${k ? `data-k="${k}"` : ""} data-v="${esc(v)}" aria-pressed="${cur === v}">${esc(t)}</button>`).join("")}</div>`;
 function tFilter() {
-  const n = tList().length;
-  return `<div class="m-sc" data-m="shut"></div><div class="m-add m-flt" role="dialog" aria-label="Filter"><h2>Filter<button data-m="clear" ${tOn().length ? "" : "disabled"}>Clear</button></h2>${Object.entries(T_SET).map(([k, [l, o]]) => `<h3>${l}</h3>${tSeg(l, "set", o, tk[k], k)}`).join("")}
-    <h3>Tag</h3>${tSeg("Tag", "set", [["", "Any"], ...tTags().map(t => [t, t])], tk.tag, "tag").replace("m-seg", "m-seg wrap")}<button class="m-ok" data-m="shut">Show ${pl(n, "task")}</button></div>`;
+  const n = tList().length, g = fset();
+  return `<div class="m-sc" data-m="shut"></div><div class="m-add m-flt" role="dialog" aria-label="Filter"><h2>Filter<button data-m="clear" ${tOn().length ? "" : "disabled"}>Clear</button></h2>${Object.entries(T_SET).filter(([k]) => g !== pj || k !== "kind").map(([k, [l, o]]) => `<h3>${l}</h3>${tSeg(l, "set", o, g[k], k)}`).join("")}
+    <h3>Tag</h3>${tSeg("Tag", "set", [["", "Any"], ...tTags().map(t => [t, t])], g.tag, "tag").replace("m-seg", "m-seg wrap")}<button class="m-ok" data-m="shut">Show ${pl(n, mKind())}</button></div>`;
 }
-const tHead = () => { const on = tOn(); return `<header class="td-banner m-head"><div class="m-ti ${tk.down ? "up" : ""}" role="button" tabindex="0" data-m="down" aria-expanded="${tk.down}"><h1 class="page-title">Tasks</h1><small>by ${T_BY.find(b => b[0] === tk.by)[1]}</small>${icon("chevD", 20)}</div><div class="m-acts"><button class="m-ib" data-m="find" aria-label="Search">${icon("search", 22)}</button><button class="m-ib ${on.length ? "on" : ""}" data-m="flt" aria-label="Filter${on.length ? `, ${on.length} on` : ""}">${icon("filter", 22)}${on.length ? `<b>${on.length}</b>` : ""}</button><button class="m-plus" data-m="add" aria-label="New task">${icon("plus", 24)}</button></div></header>
-  ${tk.find || tk.q ? `<form class="m-find" role="search">${icon("search", 19)}<input id="m-q" value="${esc(tk.q)}" placeholder="Search tasks" aria-label="Search tasks" autocomplete="off" enterkeyhint="search"><button type="button" data-m="noq" aria-label="Clear search">${icon("x", 17)}</button></form>` : ""}
-  ${tk.down ? `<div class="m-by"><span>Group by</span>${tSeg("Group by", "by", T_BY, tk.by)}</div>` : ""}${on.length ? `<div class="m-on">${on.map(([k, l]) => `<button data-m="set" data-k="${k}" data-v="" aria-label="Remove filter ${esc(l)}">${esc(l)}${icon("x", 14)}</button>`).join("")}</div>` : ""}${mob.add ? mAdd() : ""}${tk.flt ? tFilter() : ""}`; };
+const tActs = on => `<div class="m-acts"><button class="m-ib" data-m="find" aria-label="Search">${icon("search", 22)}</button><button class="m-ib ${on.length ? "on" : ""}" data-m="flt" aria-label="Filter${on.length ? `, ${on.length} on` : ""}">${icon("filter", 22)}${on.length ? `<b>${on.length}</b>` : ""}</button><button class="m-plus" data-m="add" aria-label="New ${mKind()}">${icon("plus", 24)}</button></div>`;
+const tFind = g => g.find || g.q ? `<form class="m-find" role="search">${icon("search", 19)}<input id="m-q" value="${esc(g.q)}" placeholder="Search ${mKind()}s" aria-label="Search ${mKind()}s" autocomplete="off" enterkeyhint="search"><button type="button" data-m="noq" aria-label="Clear search">${icon("x", 17)}</button></form>` : "";
+const tChips = on => on.length ? `<div class="m-on">${on.map(([k, l]) => `<button data-m="set" data-k="${k}" data-v="" aria-label="Remove filter ${esc(l)}">${esc(l)}${icon("x", 14)}</button>`).join("")}</div>` : "";
+const tHead = () => { const on = tOn(); return `<header class="td-banner m-head"><div class="m-ti ${tk.down ? "up" : ""}" role="button" tabindex="0" data-m="down" aria-expanded="${tk.down}"><h1 class="page-title">Tasks</h1><small>by ${T_BY.find(b => b[0] === tk.by)[1]}</small>${icon("chevD", 20)}</div>${tActs(on)}</header>
+  ${tFind(tk)}${tk.down ? `<div class="m-by"><span>Group by</span>${tSeg("Group by", "by", T_BY, tk.by)}</div>` : ""}${tChips(on)}${mob.add ? mAdd() : ""}${tk.flt ? tFilter() : ""}`; };
+
+const pj = { id: "", at: 0, done: false, sub: "", find: false, q: "", flt: false, pri: "", kind: "", stat: "", tag: "", shut: new Set(["On Hold"]) };
+const pCur = () => { const i = pj.id && allItems().find(x => x.id === pj.id && isProject(x) && !isDone(x)); if (!i) pj.id = ""; return i || null; };
+const pDue = i => late(i) ? `<span class="l">${when(i)}</span>` : i.due ? `<span>${i.due === T || i.due === ROLL[1] ? mName(i.due) : f(i.due, { weekday: "short", ...MD })}</span>` : "";
+const pBar = i => subs(i).length ? `<u class="m-bar"><s style="width:${pct(i)}%"></s></u>` : "", pDot = s => `<span class="cdot" style="--sc:${sc(s[0])}"></span>`;
+const pTile = i => `<button class="m-tile" data-m="page" data-id="${esc(i.id)}"><span class="n">${hiDotX(i)}${esc(i.title)}</span><span class="e">${pDue(i) ? `<small>${pDue(i)}</small>` : ""}<b>${subs(i).length ? `${dn(i)}/${subs(i).length}` : "No subtasks"}</b>${pBar(i)}</span></button>`;
+const pSub = (i, [s, k]) => `<button class="m-st ${s.done ? "on" : ""}" data-m="sub" data-id="${esc(i.id)}" data-k="${k}" aria-pressed="${!!s.done}"><i>${s.done ? icon("check", 13) : ""}</i><span>${esc(line(s))}</span></button>`;
+function pPage(i) {
+  const all = subs(i).map((s, k) => [s, k]), left = all.filter(x => !x[0].done), fin = all.filter(x => x[0].done);
+  return `<div class="m-pg"><p class="m-fx"><span>${pDot(stx(i))}${stx(i)[1]}</span>${high(i) ? `<span>${hiDotX(i)}High</span>` : ""}${pDue(i)}</p>${all.length ? `<div class="m-pb">${pBar(i)}<b>${dn(i)}/${all.length}</b></div>` : ""}
+    <form class="m-as"><input id="m-sub" autocomplete="off" enterkeyhint="done" placeholder="Add a subtask" aria-label="Add a subtask" value="${esc(pj.sub)}"><button aria-label="Add subtask">${icon("plus", 20)}</button></form>
+    ${left.map(x => pSub(i, x)).join("") || `<p class="m-none">${all.length ? "All subtasks are done." : "No subtasks yet."}</p>`}
+    ${fin.length ? `<button class="m-dn ${pj.done ? "up" : ""}" data-m="dn" aria-expanded="${pj.done}">${icon("chevD", 18)}${fin.length} done</button>${pj.done ? fin.map(x => pSub(i, x)).join("") : ""}` : ""}<button class="m-more" data-m="task" data-id="${esc(i.id)}">Notes and Details</button></div>`;
+}
+function pBody() {
+  const i = pCur(); if (i) return pPage(i);
+  const a = tList(pj).sort(byHigh);
+  return ST.map(s => { const l = a.filter(x => stx(x) === s), t = s[1], shut = !pj.q.trim() && pj.shut.has(t);
+    return l.length ? `<section class="m-sec ${shut ? "shut" : ""}"><h2><button data-m="fold" data-v="${t}" aria-expanded="${!shut}">${icon("chevD", 18)}${pDot(s)}<span>${t}</span><em>${pl(l.length, "project")}</em></button></h2>${shut ? "" : `<div class="m-tiles">${l.map(pTile).join("")}</div>`}</section>` : ""; }).join("")
+    || `<p class="m-none">${pj.q.trim() || tOn(pj).length ? "Nothing matches." : "No projects."}</p>`;
+}
+const pHead = () => { const i = pCur(), on = tOn(pj); return i ? `<header class="td-banner m-head m-one"><button class="m-ib" data-m="back" aria-label="Back to Projects">${icon("chevL", 24)}</button><h1 class="page-title">${esc(i.title)}</h1></header>`
+  : `<header class="td-banner m-head"><div class="m-ti"><h1 class="page-title">Projects</h1></div>${tActs(on)}</header>${tFind(pj)}${tChips(on)}${mob.add ? mAdd() : ""}${pj.flt ? tFilter() : ""}`; };
+function pAdd() {
+  const i = pCur(), text = pj.sub.trim(); if (!i || !text) return mFocus(999, "m-sub");
+  const id = i.id, n = subs(i).length; pj.sub = ""; render(); mFocus(999, "m-sub");
+  mutateItem(id, q => { const x = findItem(q, id); if (x) { (x.checklist ??= []).push({ text, done: false }); touch(x); } }, "").then(() => {
+    if (subs(allItems().find(x => x.id === id) || {}).length <= n) { if (!pj.sub) pj.sub = text; return render(); }
+    showUndo({ fn: q => { const c = findItem(q, id)?.checklist, k = c ? c.map(s => s.text === text && !s.done).lastIndexOf(true) : -1; if (k >= 0) { c.splice(k, 1); touch(findItem(q, id)); } } }, "Subtask added");
+  });
+}
+document.addEventListener("click", e => { if (e.target.closest?.('.ph-tabs [data-v="projects"]')) { pj.id = ""; pj.sub = ""; } }, true);
 
 let sized = 0;
 window.addEventListener("resize", () => { clearTimeout(sized); sized = setTimeout(() => { if (active() && ui.view === "cal") softRender(); }, 120); });
