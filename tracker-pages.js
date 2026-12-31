@@ -250,15 +250,16 @@ const calBody = () => (CAL[pg.cv] || CAL.days)();
 
 const was = { closesPanel, render, topbar, todayBanner, content, activeFilters, inspector, todayLeft };
 todayLeft = tasks => PHONE.matches ? was.todayLeft(tasks) : tasks.filter(i => !isDone(i) && i.due && i.due <= addDays(today(), 6)).length;
-todayBanner = tasks => active() ? weekHead() : phToday() ? mHead() : was.todayBanner(tasks);
+todayBanner = tasks => active() ? weekHead() : phNew() ? mHead() : was.todayBanner(tasks);
 topbar = (tasks, ideas) => {
+  if (phNew()) return tHead();
   if (!active()) return was.topbar(tasks, ideas);
   if (ui.view === "list") return head("Tasks", String(tasks.filter(i => !isDone(i)).length));
   if (ui.view === "projects") return head("Projects", String(ideas.filter(i => !isDone(i)).length));
   return head("Calendar", calRange(), calNav(), true);
 };
-activeFilters = () => phToday() ? "" : !active() ? was.activeFilters() : chips();
-content = (tasks, ideas) => phToday() ? mBody() : !active() ? was.content(tasks, ideas) : ui.view === "today" ? WEEK[pg.wk]() : ui.view === "list" ? tasksPage() : ui.view === "projects" ? PROJ[pg.pv]() : calBody();
+activeFilters = () => phNew() ? "" : !active() ? was.activeFilters() : chips();
+content = (tasks, ideas) => phNew() ? (ui.view === "list" ? tBody() : mBody()) : !active() ? was.content(tasks, ideas) : ui.view === "today" ? WEEK[pg.wk]() : ui.view === "list" ? tasksPage() : ui.view === "projects" ? PROJ[pg.pv]() : calBody();
 const noteDay = d => f(d, d.slice(0, 4) === T.slice(0, 4) ? MD : { ...MD, year: "numeric" });
 const SUBS = 5;
 function facts(i) {
@@ -332,9 +333,9 @@ render = function () {
   const pos = {}; for (const e of document.querySelectorAll("[data-scr]")) pos[e.dataset.scr] = [e.scrollTop, e.scrollLeft];
   for (const k of ["today:side", "cal:day"]) if (pos[k]) pg.sideAt[k] = pos[k]; else if (pg.sideAt[k]) pos[k] = pg.sideAt[k];
   const a = document.activeElement, key = a && a !== document.body && a.closest?.(".x-head, .main, .idet") ? focusKey(a) : "", caret = key && a.matches("input:not([type=date])") ? a.selectionStart : null;
-  const typed = document.activeElement?.id === "m-new" ? document.activeElement.selectionStart : -1;
-  was.render(); document.body.classList.toggle("m-today", phToday());
-  if (typed >= 0) mFocus(typed);
+  const typed = ["m-new", "m-q"].includes(document.activeElement?.id) ? [document.activeElement.selectionStart, document.activeElement.id] : null;
+  was.render(); document.body.classList.toggle("m-today", phNew());
+  if (typed) mFocus(...typed);
   if (!go) { if (!pg.pop?.dp) pg.pop = null; return drawPop(); }
   const bh = $(".x-chips")?.offsetHeight || 0; if (bh !== pg.barH) { pg.barH = bh; if ($(".x-mg")) return render(); }
   if (ui.view === "today" && ui.inspW) $(".win")?.style.setProperty("--insp-w", ui.inspW + "px");
@@ -526,21 +527,21 @@ document.addEventListener("drop", e => {
 document.addEventListener("dragend", () => { if (!pg.drag && !document.querySelector("[data-pdrag].dragging")) return; pg.drag = null; ui.dragging = false; unmark(); document.querySelectorAll("[data-pdrag].dragging").forEach(x => x.classList.remove("dragging")); if (ui.pendingRender) { ui.pendingRender = false; render(); } });
 
 const mob = { strip: false, wk: 0, day: "", open: new Set(), all: new Set(), add: false, text: "", due: "" };
-const phToday = () => PHONE.matches && !!own.data && ui.view === "today";
+const phNew = () => PHONE.matches && !!own.data && (ui.view === "today" || ui.view === "list");
 const mDays = w => seven(addDays(sun(T), w * 7)), pl = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
 const mName = d => d === T ? "Today" : d === addDays(T, 1) ? "Tomorrow" : longDay(d);
 const mOpen = () => allItems().filter(i => !isDone(i) && i.due), mOn = d => mOpen().filter(i => i.due === d).sort(byHigh);
 const mRange = w => { const [a, , , , , , b] = mDays(w); return `${f(a, MD)} – ${a.slice(0, 7) === b.slice(0, 7) ? +b.slice(8) : f(b, MD)}`; };
 const mTitle = () => mob.wk === 0 ? "This Week" : mob.wk === 1 ? "Next Week" : mob.wk === -1 ? "Last Week" : mRange(mob.wk);
-function mTask(i) {
+function mTask(i, dated = false) {
   const id = esc(i.id), all = openSubs(i), o = mob.open.has(i.id), cut = mob.all.has(i.id) || all.length < 8 ? all : all.slice(0, 6), more = all.length - cut.length;
   const tap = subs(i).length ? `data-m="tog" aria-expanded="${o}"` : `data-m="task"`;
   return `<div class="m-t ${o ? "op" : ""}"><div class="m-r"><button class="m-ck" data-act="toggle" data-id="${id}" aria-label="Mark done: ${esc(i.title)}"><i></i></button>
-    <button class="m-n" ${tap} data-id="${id}"><span>${hiDotX(i)}${esc(i.title)}</span>${late(i) ? `<small>${when(i)}</small>` : ""}</button>
+    <button class="m-n" ${tap} data-id="${id}"><span>${hiDotX(i)}${esc(i.title)}</span>${late(i) ? `<small>${when(i)}</small>` : dated && i.due ? `<small class="d">${i.due === T || i.due === ROLL[1] ? mName(i.due) : f(i.due, { weekday: "short", ...MD })}</small>` : ""}</button>
     ${subs(i).length ? `<button class="m-p" ${tap} data-id="${id}" aria-label="Subtasks of ${esc(i.title)}, ${dn(i)} of ${subs(i).length} done"><span>${dn(i)}/${subs(i).length}<u><s style="width:${pct(i)}%"></s></u></span>${icon("chevD", 18)}</button>` : ""}</div>
     ${o ? `<div class="m-s">${cut.map(([s, k]) => `<button class="m-st" data-m="sub" data-id="${id}" data-k="${k}"><i></i><span>${esc(line(s))}</span></button>`).join("") || `<p>All subtasks are done.</p>`}${more ? `<button class="m-more" data-m="all" data-id="${id}">${more} more</button>` : ""}<button class="m-more" data-m="task" data-id="${id}">Open Task</button></div>` : ""}</div>`;
 }
-const mSec = (t, l, red) => l.length ? `<section class="m-sec ${red ? "od" : ""}"><h2>${t}<em>${pl(l.length, "task")}</em></h2>${l.map(mTask).join("")}</section>` : "";
+const mSec = (t, l, red) => l.length ? `<section class="m-sec ${red ? "od" : ""}"><h2>${t}<em>${pl(l.length, "task")}</em></h2>${l.map(i => mTask(i)).join("")}</section>` : "";
 function mBody() {
   const none = t => `<p class="m-none">${t}</p>`, day = d => mSec(mName(d), mOn(d), d < T);
   if (mob.day) return day(mob.day) || `<section class="m-sec"><h2>${mName(mob.day)}</h2>${none("Nothing due.")}</section>`;
@@ -557,13 +558,13 @@ function mAdd() {
     <div class="m-in"><input id="m-new" autocomplete="off" enterkeyhint="done" placeholder="What needs doing?" aria-label="New task" value="${esc(mob.text)}"><button aria-label="Add">${icon("plus", 22)}</button></div></form>`;
 }
 const mHead = () => `<header class="td-banner m-head"><div class="m-ti ${mob.strip ? "up" : ""}" role="button" tabindex="0" data-m="strip" aria-expanded="${mob.strip}"><h1 class="page-title">${mTitle()}</h1>${icon("chevD", 22)}</div><button class="m-plus" data-m="add" aria-label="New task">${icon("plus", 24)}</button></header>${mob.strip ? mStrip() : ""}${mob.add ? mAdd() : ""}`;
-const mFocus = (at = 999) => { const e = document.getElementById("m-new"); if (e) { e.focus(); e.setSelectionRange(at, at); } };
+const mFocus = (at = 999, id = "m-new") => { const e = document.getElementById(id); if (e) { e.focus(); e.setSelectionRange(at, at); } };
 const mTop = () => { const e = document.querySelector(".app.phone .main"); if (e) e.scrollTop = 0; };
 function mKeys() { const v = window.visualViewport, a = document.querySelector(".app.phone"); if (v && a) a.style.setProperty("--kb", Math.max(0, Math.round(a.getBoundingClientRect().bottom - v.offsetTop - v.height)) + "px"); }
 for (const n of ["resize", "scroll"]) window.visualViewport?.addEventListener(n, () => mob.add && mKeys());
 let mDown = 0; document.addEventListener("pointerdown", () => { mDown = Date.now(); }, true);
 document.addEventListener("click", e => {
-  const el = phToday() && e.target.closest?.("[data-m]"); if (!el) return;
+  const el = phNew() && e.target.closest?.("[data-m]"); if (!el) return;
   const { m, id, d, v, k } = el.dataset;
   switch (m) {
     case "strip": if (Date.now() - mDown > 450) return; mob.strip = !mob.strip; mob.wk = 0; mob.day = ""; render(); return mTop();
@@ -574,29 +575,74 @@ document.addEventListener("click", e => {
     case "task": ui.sel = id; break;
     case "sub": { const text = allItems().find(i => i.id === id)?.checklist?.[k]?.text, set = to => q => { const i = findItem(q, id), c = i?.checklist?.[k]; if (c && c.text === text) { c.done = to; touch(i); } };
       return void mutateItem(id, set(true), "").then(() => { if (allItems().find(i => i.id === id)?.checklist?.[k]?.done) showUndo({ fn: set(false) }, "Subtask done"); }); }
-    case "add": mob.add = true; mob.due = mob.day && mob.day >= T ? mob.day : T; render(); mKeys(); return mFocus();
+    case "add": mob.add = true; mob.due = ui.view === "list" ? "" : mob.day && mob.day >= T ? mob.day : T; render(); mKeys(); return mFocus();
     case "due": mob.due = d; render(); mKeys(); return mFocus();
-    case "shut": mob.add = false; mob.text = ""; break;
+    case "shut": mob.add = tk.flt = false; mob.text = ""; break;
+    case "down": if (Date.now() - mDown > 450) return; tk.down = !tk.down; break;
+    case "by": tk.by = v; keep("phone-grp", v); tk.shut = tShut(v); render(); return mTop();
+    case "fold": flip(tk.shut, v); break;
+    case "find": tk.find = !(tk.find || tk.q); tk.q = ""; render(); if (tk.find) mFocus(999, "m-q"); return;
+    case "noq": tk.q = ""; render(); return mFocus(999, "m-q");
+    case "flt": tk.flt = true; break;
+    case "set": tk[k] = v; render(); return mTop();
+    case "clear": tk.pri = tk.kind = tk.stat = tk.tag = ""; break;
   }
   render();
 });
-document.addEventListener("input", e => { if (e.target.id === "m-new") mob.text = e.target.value; });
+document.addEventListener("input", e => { if (e.target.id === "m-new") mob.text = e.target.value;
+  if (e.target.id === "m-q") { tk.q = e.target.value; const c = document.querySelector(".app.phone .content"); if (c) c.innerHTML = tBody(); mTop(); } });
 document.addEventListener("change", e => { if (e.target.id === "m-date" && e.target.value >= "2000") { mob.due = e.target.value; render(); mKeys(); mFocus(); } });
 document.addEventListener("keydown", e => {
-  if (!phToday()) return;
-  if (e.key === "Escape" && mob.add) { mob.add = false; mob.text = ""; render(); }
+  if (!phNew()) return;
+  if (e.key === "Escape" && (mob.add || tk.flt)) { mob.add = tk.flt = false; mob.text = ""; render(); }
   if (e.key === "Enter" && e.target.matches?.(".m-ti")) { mDown = Date.now(); e.target.click(); }
 });
 document.addEventListener("submit", e => {
+  if (e.target.matches?.(".m-find")) { e.preventDefault(); return document.activeElement?.blur(); }
   if (!e.target.matches?.(".m-add")) return; e.preventDefault();
   const title = mob.text.trim(), due = mob.due; if (!title) return mFocus();
   const x = { id: uid("i"), title, status: "open", tags: [], priority: "normal", day: "", due, link: "", notes: [], added: T, changed: T };
   mob.add = false; mob.text = ""; render();
   mutate(q => { q.items.push(x); }, "").then(() => {
     if (!allItems().some(i => i.id === x.id)) { mob.add = true; mob.text = title; mob.due = due; return render(); }
-    showUndo({ fn: q => { q.items = q.items.filter(i => i.id !== x.id); } }, due ? `Added for ${mName(due)}` : "Added to Tasks with no date");
+    showUndo({ fn: q => { q.items = q.items.filter(i => i.id !== x.id); } }, due ? `Added for ${mName(due)}` : ui.view === "list" ? "Added with no date" : "Added to Tasks with no date");
   });
 });
+
+const T_BY = [["date", "Date"], ["pri", "Priority"], ["stat", "Status"], ["tag", "Tag"]], tShut = by => new Set(by === "date" ? ["Later", "No Date"] : []);
+const T_SET = { pri: ["Priority", [["", "Any"], ["high", "High"], ["normal", "Normal"]]], kind: ["Type", [["", "All"], ["t", "Tasks"], ["p", "Projects"]]], stat: ["Status", [["", "Any"], ...ST.map(x => [x[0], x[1]]).sort((a, b) => (b[0] === "open") - (a[0] === "open"))]] };
+const tk = { by: "date", down: false, find: false, q: "", flt: false, pri: "", kind: "", stat: "", tag: "" };
+if (T_BY.some(b => b[0] === kept("phone-grp"))) tk.by = kept("phone-grp"); tk.shut = tShut(tk.by);
+const tOn = () => ["pri", "kind", "stat"].filter(k => tk[k]).map(k => [k, T_SET[k][1].find(x => x[0] === tk[k])[1] + (k === "pri" ? " priority" : "")]).concat(tk.tag ? [["tag", tk.tag]] : []);
+const tTags = () => [...new Set(allItems().filter(i => !isDone(i)).flatMap(i => i.tags || []).concat(tk.tag || []))].sort();
+function tList() {
+  const q = tk.q.trim().toLowerCase();
+  return allItems().filter(i => !isDone(i) && (!tk.pri || high(i) === (tk.pri === "high")) && (!tk.kind || isProject(i) === (tk.kind === "p")) && (!tk.stat || stx(i)[0] === tk.stat) && (!tk.tag || (i.tags || []).includes(tk.tag))
+    && (!q || [i.title, ...(i.tags || []), ...subs(i).map(s => s.text)].join(" ").toLowerCase().includes(q))).sort(byDue);
+}
+function tGroups() {
+  const a = tList(), first = i => (i.tags || [])[0] || "";
+  return ({
+    date: () => [["Overdue", late], ["Next 7 Days", i => i.due >= T && i.due <= ROLL[6]], ["Later", i => i.due > ROLL[6]], ["No Date", i => !i.due]],
+    pri: () => [["High", high, `<span class="x-hi"></span>`], ["Normal", i => !high(i)]],
+    stat: () => ST.map(s => [s[1], i => stx(i) === s, `<span class="cdot" style="--sc:${sc(s[0])}"></span>`]),
+    tag: () => [...tTags().map(t => [t, i => first(i) === t, tagLogo(t)]), ["No Tag", i => !first(i)]]
+  })[tk.by]().map(([t, fn, m]) => [t, a.filter(fn), m || ""]).filter(g => g[1].length);
+}
+function tBody() {
+  return tGroups().map(([t, l, m]) => { const shut = !tk.q.trim() && tk.shut.has(t);
+    return `<section class="m-sec ${tk.by === "date" && t === "Overdue" ? "od" : ""} ${shut ? "shut" : ""}"><h2><button data-m="fold" data-v="${esc(t)}" aria-expanded="${!shut}">${icon("chevD", 18)}${m}<span>${esc(t)}</span><em>${pl(l.length, "task")}</em></button></h2>${shut ? "" : l.map(i => mTask(i, true)).join("")}</section>`; }).join("")
+    || `<p class="m-none">${tk.q.trim() || tOn().length ? "Nothing matches." : "No tasks."}</p>`;
+}
+const tSeg = (l, m, opts, cur, k = "") => `<div class="m-seg" role="group" aria-label="${l}">${opts.map(([v, t]) => `<button data-m="${m}" ${k ? `data-k="${k}"` : ""} data-v="${esc(v)}" aria-pressed="${cur === v}">${esc(t)}</button>`).join("")}</div>`;
+function tFilter() {
+  const n = tList().length;
+  return `<div class="m-sc" data-m="shut"></div><div class="m-add m-flt" role="dialog" aria-label="Filter"><h2>Filter<button data-m="clear" ${tOn().length ? "" : "disabled"}>Clear</button></h2>${Object.entries(T_SET).map(([k, [l, o]]) => `<h3>${l}</h3>${tSeg(l, "set", o, tk[k], k)}`).join("")}
+    <h3>Tag</h3>${tSeg("Tag", "set", [["", "Any"], ...tTags().map(t => [t, t])], tk.tag, "tag").replace("m-seg", "m-seg wrap")}<button class="m-ok" data-m="shut">Show ${pl(n, "task")}</button></div>`;
+}
+const tHead = () => { const on = tOn(); return `<header class="td-banner m-head"><div class="m-ti ${tk.down ? "up" : ""}" role="button" tabindex="0" data-m="down" aria-expanded="${tk.down}"><h1 class="page-title">Tasks</h1><small>by ${T_BY.find(b => b[0] === tk.by)[1]}</small>${icon("chevD", 20)}</div><div class="m-acts"><button class="m-ib" data-m="find" aria-label="Search">${icon("search", 22)}</button><button class="m-ib ${on.length ? "on" : ""}" data-m="flt" aria-label="Filter${on.length ? `, ${on.length} on` : ""}">${icon("filter", 22)}${on.length ? `<b>${on.length}</b>` : ""}</button><button class="m-plus" data-m="add" aria-label="New task">${icon("plus", 24)}</button></div></header>
+  ${tk.find || tk.q ? `<form class="m-find" role="search">${icon("search", 19)}<input id="m-q" value="${esc(tk.q)}" placeholder="Search tasks" aria-label="Search tasks" autocomplete="off" enterkeyhint="search"><button type="button" data-m="noq" aria-label="Clear search">${icon("x", 17)}</button></form>` : ""}
+  ${tk.down ? `<div class="m-by"><span>Group by</span>${tSeg("Group by", "by", T_BY, tk.by)}</div>` : ""}${on.length ? `<div class="m-on">${on.map(([k, l]) => `<button data-m="set" data-k="${k}" data-v="" aria-label="Remove filter ${esc(l)}">${esc(l)}${icon("x", 14)}</button>`).join("")}</div>` : ""}${mob.add ? mAdd() : ""}${tk.flt ? tFilter() : ""}`; };
 
 let sized = 0;
 window.addEventListener("resize", () => { clearTimeout(sized); sized = setTimeout(() => { if (active() && ui.view === "cal") softRender(); }, 120); });
