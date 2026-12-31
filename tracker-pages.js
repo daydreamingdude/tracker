@@ -9,26 +9,23 @@ Object.assign(ICONS, {
 const PAGES = new Set(["today", "list", "projects", "cal"]);
 const active = () => !PHONE.matches && !!own.data && PAGES.has(ui.view);
 const pg = {
-  wk: "steps", day: "", wsort: "due", wdir: 1,
+  day: "", wkAt: "",
   grp: "due", sort: "due", dir: 1, shut: new Set(), pick: new Set(),
   pv: "ws", psort: "due", auto: {},
   cv: "month", cday: "", cfrom: "", cmon: "", side: false, fin: true, moved: false, jump: true,
   kind: "", noTag: false, ex: new Set(), sd: new Set(), all: new Set(), shutT: new Set(), allT: new Set(), subN: {}, draft: {}, pop: null, popWas: null, preDue: "", drag: null, mode: "",
-  barH: 0, wkOff: 0, sideW: 0, wsW: 0, subW: 0, colW: null, nxSel: null, nxKey: "", sideAt: {}, hide: new Set(), thide: new Set()
+  barH: 0, sideW: 0, wsW: 0, subW: 0, nxSel: null, nxKey: "", sideAt: {}, thide: new Set()
 };
-const COLS = [["next", "Next Step"], ["prog", "Progress"], ["high", "Priority"], ["start", "Start"], ["due", "Due"], ["tag", "Tag"]];
 const TCOLS = [["status", "Status"], ["high", "Priority"], ["due", "Due"], ["subs", "Subtasks"], ["tag", "Tags"]];
 const kept = k => { try { return JSON.parse(localStorage.getItem(SK(k)) || "null"); } catch { return null; } }, keep = (k, v) => { try { localStorage.setItem(SK(k), JSON.stringify(v)); } catch {} };
 const keptHide = (k, cols) => new Set([].concat(kept(k) || []).filter(x => cols.some(c => c[0] === x)));
 const keptSort = (k, cols, hide) => { const [v, dir] = [].concat(kept(k) || []); return v === "title" || cols.some(c => c[0] === v && !hide.has(v)) ? [v, dir === -1 ? -1 : 1] : ["due", 1]; };
-pg.hide = keptHide("week-hide", COLS); [pg.wsort, pg.wdir] = keptSort("week-sort", COLS, pg.hide);
-pg.thide = keptHide("tasks-hide", TCOLS); [pg.sort, pg.dir] = keptSort("tasks-sort", TCOLS, pg.thide); if (["status", "tag"].includes(kept("tasks-grp"))) pg.grp = kept("tasks-grp");
-const saveTable = () => { keep("week-hide", [...pg.hide]); keep("week-sort", [pg.wsort, pg.wdir]); keep("tasks-hide", [...pg.thide]); keep("tasks-sort", [pg.sort, pg.dir]); keep("tasks-grp", pg.grp); };
+pg.thide = keptHide("tasks-hide", TCOLS); [pg.sort, pg.dir] = keptSort("tasks-sort", TCOLS, pg.thide); if (["status", "tag", "none"].includes(kept("tasks-grp"))) pg.grp = kept("tasks-grp");
+const saveTable = () => { keep("tasks-hide", [...pg.thide]); keep("tasks-sort", [pg.sort, pg.dir]); keep("tasks-grp", pg.grp); };
 
-const CW = { title: 250, next: 290, prog: 130, high: 110, start: 150, due: 150, tag: 140 }, CMIN = { title: 110, next: 80 }, colW = k => pg.colW[k] || CW[k];
-pg.sideW = +kept("week-side") || 0; pg.wsW = +kept("ws-list") || 0; pg.subW = +kept("ws-sub") || 0; { const w = kept("week-cols"); if (w && typeof w === "object") { pg.colW = {}; for (const k in CW) if (w[k] > 0) pg.colW[k] = +w[k]; } }
+pg.sideW = +kept("week-side") || 0; pg.wsW = +kept("ws-list") || 0; pg.subW = +kept("ws-sub") || 0;
 const grip = (k, tip = "Drag to resize. Double-click to reset.") => `<div class="x-sz" data-xsz="${k}" title="${tip}"></div>`;
-const steps = () => ui.view === "today" && pg.wk === "steps";
+const steps = () => ui.view === "today";
 const roomy = () => steps() || ui.view === "cal" || (ui.view === "projects" && pg.pv !== "ws");
 
 let T = today(), ROLL = [], WK = [];
@@ -39,7 +36,8 @@ const sun = d => addDays(d, -parseYmd(d).getDay());
 const month1 = d => d.slice(0, 7) + "-01";
 const addMonth = (d, n) => { const x = parseYmd(d); return ymd(new Date(x.getFullYear(), x.getMonth() + n, 1)); };
 const seven = a => [...Array(7)].map((_, k) => addDays(a, k));
-const sync = () => { T = today(); ROLL = seven(T); WK = pg.wkOff && ui.view === "today" ? seven(addDays(T, 7)) : ROLL; pg.cday ||= T; pg.cfrom ||= T; pg.cmon ||= month1(T); };
+const sync = () => { T = today(); ROLL = seven(T); WK = seven(ui.view === "today" && pg.wkAt || sun(T)); pg.cday ||= T; pg.cfrom ||= T; pg.cmon ||= month1(T); };
+const here = () => WK[0] === sun(T);
 const dname = d => d === T ? "Today" : f(d, { weekday: "long", ...MD });
 const longDay = d => f(d, { weekday: "long", month: "long", day: "numeric" });
 const isDone = i => i.status === "done", high = i => prioOf(i) === "high", late = i => !isDone(i) && !!i.due && i.due < T;
@@ -60,8 +58,8 @@ const pass = i => statusOk(i) && prioOk(i) && tagPass(i) && (ui.view === "projec
 const live = () => allItems().filter(i => !isDone(i) && pass(i));
 const daysOn = () => ["today", "list", "projects"].includes(ui.view) && ui.dueDays.size > 0;
 const dayOk = i => !daysOn() || ui.dueDays.has(i.due);
-const week = () => live().filter(i => i.due && i.due <= WK[6] && (WK === ROLL || i.due >= WK[0]) && dayOk(i));
-const noneDue = () => filtersOn() || daysOn() || ui.q.trim() ? "Nothing matches the filters." : WK === ROLL ? "Nothing is due in the next seven days." : "Nothing is due next week.";
+const week = () => live().filter(i => i.due && i.due <= WK[6] && (here() || i.due >= WK[0]) && dayOk(i));
+const noneDue = () => filtersOn() || daysOn() || ui.q.trim() ? "Nothing matches the filters." : here() ? "Nothing else is due this week." : "Nothing is due this week.";
 const dueOn = d => live().filter(i => i.due === d).sort(byDue);
 const everyTag = () => [...new Set(allItems().filter(i => !isDone(i)).flatMap(i => i.tags || []).concat([...ui.tags]))].sort();
 const FILTERS = {
@@ -88,7 +86,7 @@ const hiDotX = i => high(i) && !isDone(i) ? `<span class="x-hi" title="High prio
 const ttl = i => isDone(i) ? `<span class="x-gone">${esc(i.title)}</span>` : hiDotX(i) + esc(i.title);
 const open = (i, h, c = "") => `<button class="x-open ${c}" data-p="open" data-id="${esc(i.id)}">${h}</button>`;
 const drag = i => isDone(i) ? "" : `draggable="true" data-pdrag="${esc(i.id)}"`;
-const markOf = i => (i.tags || [])[0] ? tagLogo(i.tags[0]) : "";
+
 const tagDotsX = i => (i.tags || []).map(t => `<span class="x-tag" style="--h:${hue(t)}">${esc(t)}</span>`).join("");
 const cls = i => late(i) ? "x-red" : "x-mut";
 const seg = (p, opts, cur, label) => `<div class="x-seg" role="group" aria-label="${label}">${opts.map(([v, t]) => `<button data-p="${p}" data-v="${v}" aria-pressed="${cur === v}">${t}</button>`).join("")}</div>`;
@@ -117,12 +115,12 @@ function head(title, sub, nav = "", keepSub = false) {
 function filterBox() {
   const v = ui.view, wk = v === "today", row = (t, h, c = "") => `<div class="pf-row ${c}"><span>${t}</span>${h}</div>`, one = (t, p, opts, cur) => row(t, seg(p, opts, cur, t));
   const many = (t, l) => `<div class="x-seg" role="group" aria-label="${t}, pick any number">${l.join("")}</div>`, all = allItems().filter(i => !isDone(i) && (v !== "projects" || isProject(i)));
-  const cols = v === "list" ? [TCOLS, pg.thide] : wk && pg.wk === "table" ? [COLS, pg.hide] : null;
+  const cols = v === "list" ? [TCOLS, pg.thide] : null;
   return `<div class="pop pop-filter x-fp" role="dialog" aria-label="View and filters">
-    ${wk ? one("View", "wk", [["steps", "Next Steps"], ["table", "Table"]], pg.wk) + one("Week", "wko", [["0", "This Week"], ["1", "Next Week"]], String(pg.wkOff)) : ""}
+    ${wk ? one("Week", "wko", [["0", "This Week"], ["1", "Next Week"]], here() ? "0" : WK[0] === addDays(sun(T), 7) ? "1" : "") : ""}
     ${v === "projects" ? one("View", "pv", [["ws", "Workspace"], ["pr", "Progress"], ["sh", "Shelves"]], pg.pv) + (pg.pv === "pr" ? one("Sort By", "psort", [["due", "Due"], ["prog", "Progress"], ["name", "Name"]], pg.psort) : "") : ""}
     ${v === "cal" ? one("View", "cv", [["month", "Month"], ["endless", "Endless"], ["5", "5 Days"], ["3", "3 Days"]], pg.cv) + one("Finished", "fin", [["1", "Show"], ["", "Hide"]], pg.fin ? "1" : "") : ""}
-    ${v === "list" ? one("Group By", "grp", [["due", "Due"], ["status", "Status"], ["tag", "Tag"]], pg.grp) : ""}
+    ${v === "list" ? one("Group By", "grp", [["due", "Due"], ["status", "Status"], ["tag", "Tag"], ["none", "None"]], pg.grp) : ""}
     ${row("Priority", many("Priority", PRIOS.map(p => `<button data-act="fprio" data-v="${p}" aria-pressed="${ui.prios.has(p)}">${cap(p)}</button>`)).replace(", pick any number", ""))}
     ${v === "projects" ? "" : one("Type", "kind", [["", "All"], ["t", "Tasks"], ["p", "Projects"]], pg.kind)}
     ${v === "cal" ? "" : row(wk ? "Days" : "Due", many("Due on", (wk ? WK : ROLL).map(d => { const c = all.filter(i => i.due === d).length, o = ui.dueDays.has(d), tip = `${longDay(d)}: ${c} due`; return `<button data-act="fday" data-v="${d}" aria-pressed="${o}" ${c || o ? "" : "disabled"} title="${tip}" aria-label="${tip}">${f(d, { weekday: "short" }).slice(0, 2)}</button>`; })), "x-fdays")}
@@ -150,7 +148,7 @@ const wkNames = () => seven("2026-01-04").map(d => `<span>${f(d, { weekday: "sho
 const fitBars = top => Math.max(1, Math.floor(((innerHeight - top) / 6 - 24 - 20) / 22));
 
 function smallMonth() {
-  const m = T.slice(0, 7), s = sun(month1(T)), n = Math.max(42, Math.ceil((diff(s, WK[6]) + 1) / 7) * 7), due = new Set(live().filter(i => i.due).map(i => i.due));
+  const m = T.slice(0, 7), s = sun(month1(T)), n = Math.max(42, Math.ceil((diff(s, WK[6]) + 1) / 7) * 7, Math.ceil((diff(s, sun(T)) + 14) / 7) * 7), due = new Set(live().filter(i => i.due).map(i => i.due));
   return `<div class="x-mon">${["S", "M", "T", "W", "T", "F", "S"].map(x => `<small>${x}</small>`).join("")}${[...Array(n)].map((_, k) => { const d = addDays(s, k), w = WK.indexOf(d);
     return `<button data-p="day" data-d="${d}" data-pdrop="${d}" aria-pressed="${pg.day === d}" aria-label="${longDay(d)}${due.has(d) ? ", something is due" : ""}" class="${w >= 0 ? "in7" : ""} ${w === 0 || (w > 0 && k % 7 === 0) ? "a" : ""} ${w === 6 || (w >= 0 && k % 7 === 6) ? "z" : ""} ${d === T ? "now" : ""} ${d.startsWith(m) ? "" : "o"} ${pg.day === d ? "sel" : ""}">${+d.slice(8)}${due.has(d) ? "<i></i>" : ""}</button>`; }).join("")}</div>`;
 }
@@ -160,44 +158,24 @@ function nothingOn(d, p) {
 }
 const WEEK = {
   steps() {
-    const o = live().filter(late).sort(byDue), a = week().filter(i => !late(i)).sort(byDue), d = pg.day;
+    const o = live().filter(late).sort(byDue), a = week().filter(i => !here() || !late(i)).sort(byHigh);
     const row = i => { const os = openSubs(i), id = esc(i.id), shut = pg.shutT.has(i.id), every = pg.allT.has(i.id), n = os.length - 3;
-      return `<section class="x-bl" ${drag(i)}><div class="x-bh">${ck(i)}${os.length ? `<button class="x-xa" data-p="nshut" data-id="${id}" aria-expanded="${!shut}" title="${shut ? "Show" : "Hide"} next steps" aria-label="Next steps of ${esc(i.title)}">${icon(shut ? "chevR" : "chevD", 16)}</button>` : `<span class="x-xa"></span>`}${markOf(i)}${open(i, ttl(i))}<span class="sp"></span>${count(i)}<span class="x-bd">${i.due === T ? "Today" : f(i.due, { weekday: "short", ...MD })}</span></div>${shut ? "" : os.slice(0, every ? os.length : 3).map(x => stepRow(i, x)).join("") + (n > 0 ? `<button class="x-more" data-p="nall" data-id="${id}" aria-expanded="${every}">${every ? "Show fewer" : n + " more"}</button>` : "")}</section>`; };
-    return `<div class="x-nx ${ui.sel ? "solo" : ""}" ${pg.sideW ? `style="--xs:${pg.sideW}px"` : ""}><div ${scr("steps", "x-nxm")}>${a.map(row).join("") || nil(noneDue())}</div>
+      return `<section class="x-bl ${ui.sel === i.id ? "on" : ""}" ${drag(i)}><div class="x-bh">${ck(i)}${open(i, ttl(i))}<span class="sp"></span>${os.length ? `<button class="x-sb" data-p="nshut" data-id="${id}" aria-expanded="${!shut}" title="${shut ? "Show" : "Hide"} next steps" aria-label="Next steps of ${esc(i.title)}, ${prog(i)} done">${count(i)}${icon(shut ? "chevD" : "up", 15)}</button>` : count(i)}</div>${shut || !os.length ? "" : `<div class="x-ns">${os.slice(0, every ? os.length : 3).map(x => stepRow(i, x)).join("")}${n > 0 ? `<button class="x-more" data-p="nall" data-id="${id}" aria-expanded="${every}">${every ? "Show fewer" : n + " more"}</button>` : ""}</div>`}</section>`; };
+    const box = d => { const l = a.filter(i => i.due === d), key = "wk:" + d, shut = pg.shut.has(key), near = d === T ? "Today" : d === addDays(T, 1) ? "Tomorrow" : ""; if (!l.length && d !== pg.day) return "";
+      return `<section class="x-wg ${d === pg.day ? "x-wp" : ""}" data-day="${d}"><button class="x-gr" data-p="shut" data-v="${key}" aria-expanded="${!shut}">${icon(shut ? "chevR" : "chevD", 15)}${near || f(d, { weekday: "long" })} <span class="x-mut">${l.length || ""}</span><small>${f(d, near ? { weekday: "short", ...MD } : MD)}</small></button>${shut ? "" : l.map(row).join("") || nil("Nothing is due.")}</section>`; };
+    return `<div class="x-nx ${ui.sel ? "solo" : ""}" ${pg.sideW ? `style="--xs:${pg.sideW}px"` : ""}><div ${scr("steps", "x-nxm")}>${WK.map(box).join("") || nil(noneDue())}</div>
       ${ui.sel ? "" : `${grip("side")}<aside ${scr("side", "x-side")}><h2 class="x-mh">${f(T, { month: "long" })}</h2>${smallMonth()}
-      ${d ? `<div class="x-dayh"><h2>${dname(d)} <span class="x-mut">${dueOn(d).length || ""}</span></h2><span class="sp"></span>${ib("day-x", "x", "Close day")}</div>${dueOn(d).map(dayTask).join("") || nothingOn(d, "goday")}` : ""}
-      ${o.length ? "" : `<h2>Overdue <span class="x-mut">0</span></h2><p class="x-mut x-pad">Nothing is overdue.</p>`}${o.length ? lateBox(`<h2 class="x-odh">Overdue <span>${o.length}</span></h2>`, o.map(i => `<div class="x-li" ${drag(i)}>${ck(i)}${open(i, `${ttl(i)}<small class="${cls(i)}">${when(i)}</small>`)}</div>`).join("")) : ""}</aside>`}</div>`;
-  },
-  table() {
-    const nx = i => openSubs(i)[0] ? line(openSubs(i)[0][0]) : "";
-    const K = { title: i => i.title.toLowerCase(), next: i => nx(i).toLowerCase() || "~", prog: i => subs(i).length ? dn(i) / subs(i).length : -1, high: pr, start: i => i.day || "9", due: i => i.due, tag: i => (i.tags || [])[0] || "~" }[pg.wsort];
-    const a = week().sort((x, y) => { const p = K(x), q = K(y); return (p < q ? -1 : p > q ? 1 : 0) * pg.wdir || byHigh(x, y); }), tags = [...new Set(allItems().flatMap(i => i.tags || []))].sort();
-    const date = (i, k, c, l) => `<label class="x-due x-flat ${i[k] ? c : "x-empty"}">${i[k] ? i[k] === T ? "Today" : f(i[k], { weekday: "short", ...MD }) : "Add date"}<input type="date" data-pf="${k}" data-id="${esc(i.id)}" value="${esc(i[k] || "")}" aria-label="${l} for ${esc(i.title)}" autocomplete="off"></label>`;
-    const menu = s => `<span class="x-sl">${s}${icon("chevD", 13)}</span>`;
-    const tagCell = i => (i.tags || []).length > 1 ? `<span class="x-tags">${tagDotsX(i)}</span>` : menu(`<select data-pf="tag" data-id="${esc(i.id)}" class="${(i.tags || []).length ? "" : "x-empty"}" aria-label="Tag for ${esc(i.title)}" autocomplete="off"><option value="">No tag</option>${tags.map(t => `<option value="${esc(t)}" ${(i.tags || [])[0] === t ? "selected" : ""}>${esc(t)}</option>`).join("")}</select>`);
-    const shown = COLS.filter(c => !pg.hide.has(c[0])), cell = {
-      next: i => `<td class="nx x-cut">${esc(nx(i))}</td>`,
-      prog: i => `<td>${subs(i).length ? `<span class="x-pb">${bar(i)}${prog(i)}</span>` : ""}</td>`,
-      high: i => `<td>${menu(`<select data-pf="priority" data-id="${esc(i.id)}" class="${high(i) ? "x-red" : "x-mut"}" aria-label="Priority for ${esc(i.title)}" autocomplete="off">${PRIOS.map(p => `<option value="${p}" ${prioOf(i) === p ? "selected" : ""}>${cap(p)}</option>`).join("")}</select>`)}</td>`,
-      start: i => `<td>${date(i, "day", "x-mut", "Start date")}</td>`,
-      due: i => `<td>${date(i, "due", late(i) ? "x-red" : "", "Due date")}</td>`,
-      tag: i => `<td>${tagCell(i)}</td>`
-    };
-    const all = [["title", "Task"], ...shown], fix = pg.colW, has = a.filter(i => subs(i).length), every = has.length > 0 && has.every(i => pg.ex.has(i.id));
-    const exAll = has.length ? `<button class="x-xa" data-p="exall" data-v="${every ? "" : "1"}" aria-expanded="${every}" title="${every ? "Hide" : "Show"} all subtasks" aria-label="${every ? "Hide" : "Show"} all subtasks">${icon(every ? "chevD" : "chevR", 16)}</button>` : "";
-    const exOne = i => { const o = pg.ex.has(i.id); return subs(i).length ? `<button class="x-xa" data-p="ex" data-id="${esc(i.id)}" aria-expanded="${o}" title="${o ? "Hide" : "Show"} subtasks" aria-label="Subtasks of ${esc(i.title)}">${icon(o ? "chevD" : "chevR", 16)}</button>` : ""; };
-    return `<div ${scr("table", "x-tw")}><table class="x-table ${pg.hide.has("next") ? "x-wide" : ""} ${fix ? "x-fix" : ""}" ${fix ? `style="min-width:${tableW(all.map(c => c[0]))}px"` : ""}>${fix ? `<colgroup><col style="width:36px"><col style="width:30px">${all.map(([v]) => `<col data-c="${v}" style="width:${colW(v)}px">`).join("")}<col></colgroup>` : ""}<thead><tr><th style="width:36px"></th><th class="x-xc">${exAll}</th>${all.map(([v, t]) => `<th data-c="${v}" ${pg.wsort === v ? `aria-sort="${pg.wdir > 0 ? "ascending" : "descending"}"` : ""}><button data-p="wsort" data-v="${v}">${t}${pg.wsort === v ? icon(pg.wdir > 0 ? "up" : "chevD", 12) : ""}</button>${grip("col:" + v, "Drag to resize. Double-click to reset all columns.")}</th>`).join("")}${fix ? "<th></th>" : ""}</tr></thead><tbody>${a.map(i => `<tr class="${ui.sel === i.id ? "on" : ""}"><td>${ck(i)}</td><td class="x-xc">${exOne(i)}</td><td class="t">${open(i, esc(i.title), "x-cut")}</td>${shown.map(c => cell[c[0]](i)).join("")}${fix ? "<td></td>" : ""}</tr>${subs(i).length && pg.ex.has(i.id) ? `<tr class="x-xt"><td colspan="2"></td><td colspan="${all.length + (fix ? 1 : 0)}">${allSubs(i)}</td></tr>` : ""}`).join("")}</tbody></table>${a.length ? "" : nil(noneDue())}</div>`;
+      ${o.length ? lateBox(`<h2 class="x-odh">Overdue <span>${o.length}</span></h2>`, o.map(i => `<div class="x-li" ${drag(i)}>${ck(i)}${open(i, `${ttl(i)}<small class="${cls(i)}">${when(i)}</small>`)}</div>`).join("")) : `<h2>Overdue <span class="x-mut">0</span></h2><p class="x-mut x-pad">Nothing is overdue.</p>`}</aside>`}</div>`;
   }
 };
-const tableW = ks => 66 + ks.reduce((n, k) => n + colW(k), 0);
-const weekHead = () => head(WK === ROLL ? "This Week" : "Next Week", WK === ROLL ? longDay(T) : f(WK[0], MD) + " to " + f(WK[6], MD), "", WK !== ROLL);
+const weekHead = () => head(here() ? "This Week" : WK[0] === addDays(sun(T), 7) ? "Next Week" : "Week of " + f(WK[0], MD), here() ? longDay(T) : f(WK[0], MD) + " to " + f(WK[6], MD), here() ? "" : `<button class="x-btn" data-p="wko" data-v="0">This Week</button>`, !here());
 
-const DUE = [["over", "Overdue", i => late(i)], ["today", "Due Today", i => i.due === T], ["tom", "Due Tomorrow", i => i.due === ROLL[1]], ["week", "Later This Week", i => i.due > ROLL[1] && i.due <= ROLL[6]],
-  ["next", "Next Week", i => i.due > ROLL[6] && i.due <= addDays(ROLL[6], 7)], ["later", "Later", i => i.due > addDays(ROLL[6], 7)], ["none", "No Due Date", i => !i.due]];
+const DUE = [["over", "Overdue", i => late(i)], ["today", "Due Today", i => i.due === T], ["tom", "Due Tomorrow", i => i.due === ROLL[1]], ["week", "Later This Week", i => i.due > ROLL[1] && i.due <= addDays(sun(T), 6)],
+  ["next", "Next Week", i => i.due > ROLL[1] && i.due > addDays(sun(T), 6) && i.due <= addDays(sun(T), 13)], ["later", "Later", i => i.due > ROLL[1] && i.due > addDays(sun(T), 13)], ["none", "No Due Date", i => !i.due]];
 function tasksPage() {
   const K = { title: i => i.title.toLowerCase(), status: i => ST.indexOf(stx(i)), high: pr, due: i => i.due || "9", subs: i => subs(i).length ? dn(i) / subs(i).length : 2, tag: i => (i.tags || [])[0] || "~" }[pg.sort];
   const a = live().filter(dayOk).sort((x, y) => { const p = K(x), q = K(y); return (p < q ? -1 : p > q ? 1 : 0) * pg.dir || byHigh(x, y); });
-  const first = i => (i.tags || [])[0] || "", gs = (pg.grp === "due" ? DUE.map(([k, t, fn]) => [k, t, a.filter(fn)]) : pg.grp === "status" ? ST.map(s => [s[0], s[1], a.filter(i => stx(i) === s)])
+  const first = i => (i.tags || [])[0] || "", gs = (pg.grp === "none" ? [["all", "", a]] : pg.grp === "due" ? DUE.map(([k, t, fn]) => [k, t, a.filter(fn)]) : pg.grp === "status" ? ST.map(s => [s[0], s[1], a.filter(i => stx(i) === s)])
     : [...[...new Set(a.map(first))].filter(Boolean).sort(), ""].map(t => [t || "-", t ? cap(t) : "No Tag", a.filter(i => first(i) === t)])).filter(g => g[2].length);
   const n = pg.pick.size;
   const th = (v, t, c = "") => `<span role="columnheader" class="${c}" ${pg.sort === v ? `aria-sort="${pg.dir > 0 ? "ascending" : "descending"}"` : ""}><button data-p="sort" data-v="${v}">${t}${pg.sort === v ? icon(pg.dir > 0 ? "up" : "chevD", 12) : ""}</button></span>`;
@@ -206,7 +184,7 @@ function tasksPage() {
       <span role="cell" class="c-p"><button class="x-pb3 ${high(i) ? "h" : ""}" data-p="hi" data-id="${id}" aria-label="Priority of ${e}: ${prioOf(i)}. Change" title="${cap(prioOf(i))} priority"><i></i><i></i><i></i></button></span><span role="cell" class="c-d">${dueChip(i)}${i.due ? `<button class="x-ux" data-p="due" data-id="${id}" data-d="" aria-label="Remove due date of ${e}" title="Remove date">${icon("x", 12)}</button>` : ""}</span>
       <span role="cell" class="c-n">${subs(i).length ? `<button class="x-sb" data-p="ex" data-id="${id}" aria-expanded="${!!x}" aria-label="Subtasks of ${e}, ${prog(i)} done">${count(i)}${icon(x ? "up" : "chevD", 15)}</button>` : ""}</span><span role="cell" class="c-g"><span class="x-tags">${tagDotsX(i)}</span></span></div>${x ? `<div class="x-xr">${allSubs(i)}</div>` : ""}`; };
   return `<div class="x-tk"><div ${scr("tasks", "x-lt" + (n ? " any" : "") + [...pg.thide].map(k => " no-" + k).join(""))} role="table" aria-label="Tasks"><div role="row" class="x-tr x-th"><span></span><span></span>${th("title", "Task", "c-t")}${th("status", "Status", "c-s")}${th("high", "Priority", "c-p")}${th("due", "Due", "c-d")}${th("subs", "Subtasks", "c-n")}${th("tag", "Tags", "c-g")}</div>
-    ${gs.map(([k, t, l]) => { const key = pg.grp + ":" + k, shut = pg.shut.has(key); const od = k === "over", h = `<button class="x-gr ${od ? "x-odh" : ""}" data-p="shut" data-v="${esc(key)}" aria-expanded="${!shut}">${icon(shut ? "chevR" : "chevD", 15)}${esc(t)} <span class="${od ? "" : "x-mut"}">${l.length}</span></button>`, rows = shut ? "" : l.map(row).join(""); return od ? lateBox(h, rows) : h + rows; }).join("") || nil("No tasks match.")}</div>
+    ${gs.map(([k, t, l]) => { const key = pg.grp + ":" + k, shut = pg.shut.has(key); const od = k === "over", h = `<button class="x-gr ${od ? "x-odh" : ""}" data-p="shut" data-v="${esc(key)}" aria-expanded="${!shut}">${icon(shut ? "chevR" : "chevD", 15)}${esc(t)} <span class="${od ? "" : "x-mut"}">${l.length}</span></button>`, rows = shut ? "" : l.map(row).join(""); return pg.grp === "none" ? rows : od ? lateBox(h, rows) : h + rows; }).join("") || nil("No tasks match.")}</div>
     ${n ? `<div class="x-act" role="toolbar" aria-label="Selected tasks"><b>${n} selected</b><button data-p="bulk-done">Mark Done</button><label>Set Due<input type="date" data-bulk="due" aria-label="Due date for selected tasks" autocomplete="off"></label><select data-bulk="status" aria-label="Status for selected tasks" autocomplete="off"><option value="">Set Status</option>${ST.map(s => `<option value="${s[0]}">${s[1]}</option>`).join("")}</select><select data-bulk="priority" aria-label="Priority for selected tasks" autocomplete="off"><option value="">Set Priority</option>${PRIOS.map(p => `<option value="${p}">${cap(p)}</option>`).join("")}</select><button data-p="bulk-x" aria-label="Clear selection" title="Clear selection">${icon("x", 15)}</button></div>` : ""}</div>`;
 }
 
@@ -250,7 +228,7 @@ const CAL = {
 const calBody = () => (CAL[pg.cv] || CAL.days)();
 
 const was = { closesPanel, render, topbar, todayBanner, content, activeFilters, inspector, todayLeft };
-todayLeft = tasks => PHONE.matches ? was.todayLeft(tasks) : tasks.filter(i => !isDone(i) && i.due && i.due <= addDays(today(), 6)).length;
+todayLeft = tasks => tasks.filter(i => !isDone(i) && i.due && i.due <= addDays(sun(today()), 6)).length;
 todayBanner = tasks => active() ? weekHead() : phNew() ? mHead() : was.todayBanner(tasks);
 topbar = (tasks, ideas) => {
   if (phNew()) return ui.view === "projects" ? pHead() : ui.view === "cal" ? cHead() : tHead();
@@ -260,7 +238,7 @@ topbar = (tasks, ideas) => {
   return head("Calendar", calRange(), calNav(), true);
 };
 activeFilters = () => phNew() ? "" : !active() ? was.activeFilters() : chips();
-content = (tasks, ideas) => phNew() ? (ui.view === "list" ? tBody() : ui.view === "projects" ? pBody() : ui.view === "cal" ? cBody() : mBody()) : !active() ? was.content(tasks, ideas) : ui.view === "today" ? WEEK[pg.wk]() : ui.view === "list" ? tasksPage() : ui.view === "projects" ? PROJ[pg.pv]() : calBody();
+content = (tasks, ideas) => phNew() ? (ui.view === "list" ? tBody() : ui.view === "projects" ? pBody() : ui.view === "cal" ? cBody() : mBody()) : !active() ? was.content(tasks, ideas) : ui.view === "today" ? WEEK.steps() : ui.view === "list" ? tasksPage() : ui.view === "projects" ? PROJ[pg.pv]() : calBody();
 const noteDay = d => f(d, d.slice(0, 4) === T.slice(0, 4) ? MD : { ...MD, year: "numeric" });
 const SUBS = 5;
 function facts(i) {
@@ -322,11 +300,11 @@ render = function () {
   const go = active(), b = document.body.classList;
   if (ui.pop === "new" && pg.popWas !== "new" && go) {
     if (ui.nf.due === pg.preDue) ui.nf.due = "";
-    pg.preDue = ""; const d = ui.view === "today" ? pg.day || WK[0] : ui.view === "cal" ? pg.cday : "";
+    pg.preDue = ""; const d = ui.view === "today" ? pg.day || (here() ? T : WK[0]) : ui.view === "cal" ? pg.cday : "";
     if (d && !ui.nf.due) ui.nf.due = pg.preDue = d < T ? T : d;
   }
   pg.popWas = ui.pop;
-  if (ui.view !== "today") { pg.day = ""; pg.wkOff = 0; }
+  if (ui.view !== "today") { pg.day = ""; pg.wkAt = ""; }
   if (ui.view !== "cal") { pg.side = false; pg.jump = true; }
   if (ui.view !== "list") pg.pick.clear(); else if (pg.pick.size) { const ok = new Set(allItems().filter(i => !isDone(i)).map(i => i.id)); for (const x of [...pg.pick]) if (!ok.has(x)) pg.pick.delete(x); }
   if (go) ui.hideProj = false;
@@ -420,17 +398,14 @@ document.addEventListener("click", e => {
     case "hi": { const i = allItems().find(x => x.id === id), to = high(i) ? "normal" : "high"; return void change([id], x => { x.priority = to; }, cap(to) + " priority"); }
     case "clr": ui.statuses.clear(); ui.prios.clear(); ui.tags.clear(); ui.dueDays.clear(); ui.q = ""; pg.kind = ""; pg.noTag = false; break;
     case "unf": pg[v] = v === "noTag" ? false : ""; break;
-    case "wk": pg.wk = v; pg.day = ""; shutTask(); break;
     case "nshut": flip(pg.shutT, id); pg.allT.delete(id); break;
     case "nall": flip(pg.allT, id); break;
-    case "exall": for (const i of week()) if (subs(i).length) v ? pg.ex.add(i.id) : pg.ex.delete(i.id); break;
-    case "wko": pg.wkOff = +v; pg.day = ""; ui.dueDays.clear(); shutTask(); break;
-    case "day": pg.day = pg.day === d ? "" : d; shutTask(); break;
-    case "goday": pg.day = d; break;
-    case "day-x": pg.day = ""; break;
-    case "wsort": pg.wdir = pg.wsort === v ? -pg.wdir : 1; pg.wsort = v; saveTable(); break;
+    case "wko": pg.wkAt = +v ? addDays(sun(T), 7) : ""; pg.day = ""; ui.dueDays.clear(); shutTask(); break;
+    case "day": {
+      const off = pg.day === d; pg.day = off ? "" : d; if (!off && sun(d) !== WK[0]) { pg.wkAt = sun(d) === sun(T) ? "" : sun(d); ui.dueDays.clear(); } shutTask(); render();
+      if (!off) document.querySelector(`.x-wg[data-day="${d}"]`)?.scrollIntoView({ block: "start" }); return; }
     case "kind": pg.kind = v; break;
-    case "col": if (ui.view === "list") { flip(pg.thide, v); if (pg.thide.has(pg.sort)) { pg.sort = "due"; pg.dir = 1; } } else { flip(pg.hide, v); if (pg.hide.has(pg.wsort)) { pg.wsort = "due"; pg.wdir = 1; } } saveTable(); break;
+    case "col": if (ui.view === "list") { flip(pg.thide, v); if (pg.thide.has(pg.sort)) { pg.sort = "due"; pg.dir = 1; } } saveTable(); break;
     case "grp": pg.grp = v; saveTable(); break;
     case "sort": pg.dir = pg.sort === v ? -pg.dir : 1; pg.sort = v; saveTable(); break;
     case "shut": flip(pg.shut, v); break;
@@ -467,6 +442,12 @@ document.addEventListener("change", e => {
   if (pf === "priority") return void change([id], i => { i.priority = v; }, cap(v) + " priority");
 });
 document.addEventListener("input", e => { const id = e.target.dataset?.padd; if (id) pg.draft[id] = e.target.value; });
+document.addEventListener("keydown", e => {
+  if (e.key !== "Enter" || ui.pop !== "new" || PHONE.matches || e.isComposing || e.ctrlKey || e.metaKey) return;
+  const x = e.target;
+  if (x === document.body) { e.preventDefault(); if (!e.repeat) addItem(); }
+  else if (x.dataset?.nf && x.tagName !== "TEXTAREA") { e.stopImmediatePropagation(); if (x.tagName !== "SELECT") { e.preventDefault(); if (!e.repeat) x.blur(); } }
+}, true);
 let escBusy = false;
 document.addEventListener("keydown", e => {
   if (e.key !== "Escape" || !pg.pop?.dp) return;
@@ -499,25 +480,24 @@ closesPanel = t => {
 };
 
 let sz = null, ate = false;
-const keepW = () => { keep("week-side", pg.sideW || null); keep("ws-list", pg.wsW || null); keep("ws-sub", pg.subW || null); keep("week-cols", pg.colW); };
+const keepW = () => { keep("week-side", pg.sideW || null); keep("ws-list", pg.wsW || null); keep("ws-sub", pg.subW || null); };
 document.addEventListener("pointerdown", e => {
   ate = false; const h = e.target.closest?.("[data-xsz]"); if (!h || e.button !== 0 || !active()) return;
-  e.preventDefault(); const [k, c] = h.dataset.xsz.split(":");
-  sz = { k, c, x: e.clientX, w: c ? h.closest("th").offsetWidth : 0, on: false }; document.body.classList.add("pane-sizing");
+  e.preventDefault(); const k = h.dataset.xsz;
+  sz = { k, x: e.clientX, on: false }; document.body.classList.add("pane-sizing");
 });
 document.addEventListener("pointermove", e => {
   if (!sz || (!sz.on && Math.abs(e.clientX - sz.x) < 3)) return;
-  if (!sz.on) { sz.on = true; if (sz.c) { pg.colW = { ...pg.colW }; for (const h of document.querySelectorAll(".x-table th[data-c]")) pg.colW[h.dataset.c] = h.offsetWidth; render(); } }
+  sz.on = true;
   const lim = (v, lo, hi) => Math.round(Math.max(lo, Math.min(hi, v)));
   if (sz.k === "side") { const n = $(".x-nx"); if (!n) return; const r = n.getBoundingClientRect(); pg.sideW = lim(r.right - e.clientX, r.width <= 900 ? 280 : 312, r.width - 380); n.style.setProperty("--xs", pg.sideW + "px"); }
   else if (sz.k === "ws") { const n = $(".win"); if (!n) return; const r = n.getBoundingClientRect(); pg.wsW = lim(e.clientX - r.left, 230, r.width - 480); n.style.setProperty("--xw", pg.wsW + "px"); }
   else if (sz.k === "sub") { const n = $(".pane > .sheet"); if (!n) return; const c = getComputedStyle(n), l = parseFloat(c.paddingLeft), w = n.clientWidth - l - parseFloat(c.paddingRight); pg.subW = Math.max(30, Math.min(72, Math.round(1000 * (e.clientX - n.getBoundingClientRect().left - l) / w) / 10)); $(".win").style.setProperty("--xq", pg.subW + "%"); }
-  else { const n = $(".x-table"); if (!n) return; pg.colW[sz.c] = lim(sz.w + e.clientX - sz.x, CMIN[sz.c] || 64, 1200); const q = n.querySelector(`col[data-c="${sz.c}"]`); if (q) q.style.width = pg.colW[sz.c] + "px"; n.style.minWidth = tableW([...n.querySelectorAll("col[data-c]")].map(x => x.dataset.c)) + "px"; }
 });
 const endSize = () => { if (!sz) return; ate = sz.on; setTimeout(() => { ate = false; }, 50); if (sz.on) keepW(); sz = null; document.body.classList.remove("pane-sizing"); };
 document.addEventListener("pointerup", endSize); document.addEventListener("pointercancel", endSize);
 window.addEventListener("click", e => { if (ate) { ate = false; e.stopPropagation(); e.preventDefault(); } }, true);
-document.addEventListener("dblclick", e => { const k = e.target.closest?.("[data-xsz]")?.dataset.xsz; if (!k) return; if (k === "side") pg.sideW = 0; else if (k === "ws") pg.wsW = 0; else if (k === "sub") pg.subW = 0; else pg.colW = null; keepW(); render(); });
+document.addEventListener("dblclick", e => { const k = e.target.closest?.("[data-xsz]")?.dataset.xsz; if (!k) return; if (k === "side") pg.sideW = 0; else if (k === "ws") pg.wsW = 0; else if (k === "sub") pg.subW = 0; keepW(); render(); });
 
 const zone = e => e.target.closest?.("[data-pdrop]") || document.elementsFromPoint(e.clientX, e.clientY).find(x => x.matches("[data-pdrop]"));
 const unmark = z => document.querySelectorAll(".x-over").forEach(x => x !== z && x.classList.remove("x-over"));
@@ -555,7 +535,7 @@ function mBody() {
   const none = t => `<p class="m-none">${t}</p>`, day = d => mSec(mName(d), mOn(d), d < T);
   if (mob.day) return day(mob.day) || `<section class="m-sec"><h2>${mName(mob.day)}</h2>${none("Nothing due.")}</section>`;
   if (mob.wk) return mDays(mob.wk).map(day).join("") || none(`Nothing due ${mob.wk === 1 ? "next week" : "that week"}.`);
-  return mSec("Overdue", mOpen().filter(late).sort(byDue), true) + ROLL.map(day).join("") || none("Nothing due. All caught up.");
+  return mSec("Overdue", mOpen().filter(late).sort(byDue), true) + seven(T).filter(d => d <= addDays(sun(T), 6)).map(day).join("") || none("Nothing else is due this week.");
 }
 function mStrip() {
   return `<div class="m-wk"><div class="m-wa"><button data-m="wk" data-v="-1" aria-label="Previous week">${icon("chevL", 22)}</button><b>${mRange(mob.wk)}</b><button data-m="wk" data-v="1" aria-label="Next week">${icon("chevR", 22)}</button></div><nav class="m-ds" aria-label="Days">${mDays(mob.wk).map(d => { const n = mOn(d).length;
