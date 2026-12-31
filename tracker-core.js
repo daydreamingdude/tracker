@@ -1551,7 +1551,7 @@ function renderHistory() {
   if (hist.error) return `<div class="banner err"><p>Couldn't read the history folder: ${esc(hist.error)}</p></div>`;
   const kb = n => n < 1024 ? n + " B" : (n / 1024).toFixed(1) + " KB";
   const total = hist.list.reduce((n, f) => n + f.size, 0);
-  const head = `<div class="fxbar"><span class="fx-status" style="margin:0">${hist.list.length} snapshot${hist.list.length === 1 ? "" : "s"} in <code>Task Tracker/${HISTORY_DIR}</code> · ${kb(total)} · old ones are kept until you delete them yourself</span><span class="sp"></span>
+  const head = `<div class="fxbar"><span class="fx-status" style="margin:0">${hist.list.length} snapshot${hist.list.length === 1 ? "" : "s"} in <code>Apps/Mobile Task Tracker/${HISTORY_DIR}</code> · ${kb(total)} · old ones are kept until you delete them yourself</span><span class="sp"></span>
     <button class="btn small" data-act="snap-now">${icon("plus", 14)} Save a Snapshot Now</button></div>`;
   if (!hist.list.length) return head + `<div class="empty">${icon("clock", 28)}<p>No snapshots yet. One is saved automatically each day the page is opened.</p></div>`;
   return head + `<div class="fxlist">${hist.list.map(f => {
